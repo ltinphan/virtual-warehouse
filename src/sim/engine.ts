@@ -172,6 +172,14 @@ function createSim(): Sim {
 
 export const sim = createSim();
 
+/** Wall-clock (performance.now) when the sim module loaded — robot uptime base. */
+const simStartedAt = performance.now();
+
+/** Seconds since the sim started (for the robot panel's uptime row). */
+export function getUptimeSeconds(): number {
+  return (performance.now() - simStartedAt) / 1000;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /** Start the 100 ms simulation tick (idempotent). */

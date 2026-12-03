@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CHARGERS, CONVEYORS, STATIONS } from '../sim/layout';
+import { useUI } from '../sim/store';
 
 /** Sample a closed polyline (x/z points) by arc length, 0..1. */
 function sampleLoop(points: Array<[number, number]>, u: number): { x: number; z: number; angle: number } {
@@ -30,13 +31,32 @@ function sampleLoop(points: Array<[number, number]>, u: number): { x: number; z:
   return { x: pts[0].x, z: pts[0].y, angle: 0 };
 }
 
-function Station({ x, z }: { x: number; z: number }) {
+function Station({ id, x, z }: { id: string; x: number; z: number }) {
   const screen = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#0b3d91', emissive: '#1d6ff2', emissiveIntensity: 0.7 }),
     [],
   );
+  const select = useUI((s) => s.select);
   return (
     <group position={[x, 0, z]}>
+      {/* invisible hit box — clicking the station opens its side panel */}
+      <mesh
+        position={[0, 1, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          select({ type: 'station', id });
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        <boxGeometry args={[3.6, 2.2, 2.4]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       {/* bench */}
       <mesh position={[0, 0.95, 0]} castShadow receiveShadow>
         <boxGeometry args={[2.6, 0.12, 1.2]} />
@@ -143,7 +163,7 @@ export function Stations() {
   return (
     <group>
       {STATIONS.map((s) => (
-        <Station key={s.id} x={s.x} z={s.z} />
+        <Station key={s.id} id={s.id} x={s.x} z={s.z} />
       ))}
       {CONVEYORS.map((c) => (
         <Conveyor key={c.id} points={c.points} />

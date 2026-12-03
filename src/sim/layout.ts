@@ -48,12 +48,16 @@ export interface Station {
   name: string;
   x: number;
   z: number;
+  /** base parcels processed per minute (simulated) */
+  rate: number;
+  /** base parcels waiting at the station (simulated) */
+  queue: number;
 }
 
 export const STATIONS: Station[] = [
-  { id: 'WS1', name: 'Inbound Station', x: -30, z: 24 },
-  { id: 'WS2', name: 'Outbound Station', x: 0, z: 24 },
-  { id: 'WS3', name: 'Packing Station', x: 30, z: 24 },
+  { id: 'WS1', name: 'Inbound Station', x: -30, z: 24, rate: 42, queue: 6 },
+  { id: 'WS2', name: 'Outbound Station', x: 0, z: 24, rate: 58, queue: 9 },
+  { id: 'WS3', name: 'Packing Station', x: 30, z: 24, rate: 35, queue: 4 },
 ];
 
 /** Conveyor loops: U-shaped near WS1, rectangular loop near WS2. */
@@ -134,14 +138,57 @@ export interface Hotspot {
   pos: [number, number, number];
   /** attach to a robot instead of a fixed point */
   robotId?: string;
+  /** clicking the pill opens this entity's side panel */
+  select?: { type: 'robot' | 'rack' | 'station'; id: string };
 }
 
 export const HOTSPOTS: Hotspot[] = [
-  { id: 'hs-rack-a', label: 'Rack Block A', pos: [-27, 8.2, -14] },
-  { id: 'hs-rack-b', label: 'Rack Block B', pos: [3, 8.2, -14] },
+  { id: 'hs-rack-a', label: 'Rack Block A', pos: [-27, 8.2, -14], select: { type: 'rack', id: 'A1' } },
+  { id: 'hs-rack-b', label: 'Rack Block B', pos: [3, 8.2, -14], select: { type: 'rack', id: 'B1' } },
   { id: 'hs-dock', label: 'Loading Dock · 5 trucks', pos: [42, 6.5, 0] },
-  { id: 'hs-ws1', label: 'Inbound Station', pos: [-30, 3.4, 24] },
+  { id: 'hs-ws1', label: 'Inbound Station', pos: [-30, 3.4, 24], select: { type: 'station', id: 'WS1' } },
   { id: 'hs-cv', label: 'Loop Conveyor', pos: [0, 2.6, 19] },
   { id: 'hs-chg', label: 'Charging', pos: [42.5, 2.2, 26] },
-  { id: 'hs-amr', label: 'Next AMR Fleet', pos: [0, 1.6, 0], robotId: 'AMR-01' },
+  { id: 'hs-amr', label: 'Next AMR Fleet', pos: [0, 1.6, 0], robotId: 'AMR-01', select: { type: 'robot', id: 'AMR-01' } },
+];
+
+/** Guided tour stops (our own "Video Guide"): camera flight + one-line caption. */
+export interface TourStop {
+  name: string;
+  caption: string;
+  pos: [number, number, number];
+  target: [number, number, number];
+}
+
+export const TOUR_STOPS: TourStop[] = [
+  {
+    name: 'Overview',
+    caption: 'The full floor at a glance — racks, dock and workstations in one view.',
+    pos: [46, 42, 54],
+    target: [-2, 0, -4],
+  },
+  {
+    name: 'Rack blocks',
+    caption: 'Two rack blocks, 6 rows × 4 levels — about 1,200 totes, all instanced.',
+    pos: [-10, 16, 28],
+    target: [-12, 3, -14],
+  },
+  {
+    name: 'Loading dock',
+    caption: 'Five dock doors with Next Robotics trucks loading and unloading.',
+    pos: [16, 10, 28],
+    target: [42, 3, -2],
+  },
+  {
+    name: 'Workstations',
+    caption: 'Inbound, outbound and packing stations on U-shaped and loop conveyors.',
+    pos: [-2, 9, 42],
+    target: [-6, 1.5, 21],
+  },
+  {
+    name: 'AMR fleet',
+    caption: 'Eight AMRs on one-way loops — they never cross, and drive themselves to charge.',
+    pos: [12, 5, 16],
+    target: [0, 0.8, 6],
+  },
 ];

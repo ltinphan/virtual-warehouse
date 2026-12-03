@@ -28,6 +28,22 @@ export function rackFill(row: RackRow, fill: number): number {
   return total === 0 ? 0 : filled / total;
 }
 
+/**
+ * Simulated stored units in a row: each filled tote holds 8–20 units
+ * (deterministic per slot, so the number is stable across runs).
+ */
+export function rackUnits(row: RackRow, fill: number): number {
+  let units = 0;
+  for (let l = 0; l < row.levels; l++) {
+    for (let s = 0; s < row.slotsPerLevel; s++) {
+      if (slotFilled(row.id, l, s, fill)) {
+        units += 8 + Math.floor(hash01(`${row.id}:${l}:${s}:units`) * 13);
+      }
+    }
+  }
+  return units;
+}
+
 function useToteMesh(fill: number): THREE.InstancedMesh {
   const mesh = useMemo(() => {
     const geo = new THREE.BoxGeometry(0.9, 0.55, 0.75);

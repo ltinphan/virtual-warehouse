@@ -189,19 +189,21 @@ button {
   pointer-events: none;
 }
 
-/* ---------- info panel ---------- */
+/* ---------- info panel (docked on the right) ---------- */
 .vw-panel {
   position: absolute;
   top: 76px;
+  bottom: 88px;
   right: 16px;
-  width: 300px;
+  width: 320px;
   max-width: calc(100vw - 32px);
   border: 1px solid #d1d5db;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
-  padding: 14px 16px;
+  padding: 16px 18px;
   z-index: 30;
+  overflow-y: auto;
 }
 
 .vw-panel h2 {
@@ -260,6 +262,98 @@ button {
   padding: 4px;
 }
 
+.vw-panel-note {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9ca3af;
+}
+
+/* ---------- guided tour bar ---------- */
+.vw-tour {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+  z-index: 25;
+}
+
+.vw-tour-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.vw-tour-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0b3d91;
+}
+
+.vw-tour-title span {
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.vw-tour-caption {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #374151;
+}
+
+.vw-tour-dots {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.vw-tour-dots button {
+  width: 22px;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: #d1d5db;
+  padding: 0;
+  cursor: pointer;
+}
+
+.vw-tour-dots button.on {
+  background: #0b3d91;
+}
+
+.vw-tour-nav,
+.vw-tour-exit {
+  flex: none;
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  color: #374151;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.vw-tour-nav:hover,
+.vw-tour-exit:hover {
+  background: #f3f4f6;
+}
+
+.vw-tour-exit {
+  font-size: 15px;
+  color: #6b7280;
+}
+
 .vw-status {
   display: inline-block;
   padding: 2px 8px;
@@ -278,6 +372,15 @@ button {
 .vw-status.charge {
   background: #dbeafe;
   color: #1e40af;
+}
+
+/* ---------- hotspot pill layer (stable drei Html portal target) ---------- */
+.vw-pill-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 10;
 }
 
 /* ---------- 3D hotspot pills (rendered by drei Html) ---------- */
@@ -305,6 +408,19 @@ button {
   background: #fff;
 }
 
+.vw-pill.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.vw-pill.clickable:hover {
+  background: #0b3d91;
+}
+
+.vw-pill.hidden {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .vw-brand h1 {
     font-size: 16px;
@@ -317,5 +433,10 @@ button {
   .vw-panel {
     top: auto;
     bottom: 78px;
+    max-height: 46vh;
+  }
+
+  .vw-tour {
+    bottom: 132px;
   }
 }

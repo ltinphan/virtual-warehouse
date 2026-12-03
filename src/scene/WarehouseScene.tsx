@@ -2,6 +2,7 @@ import { HALL } from '../sim/layout';
 import { useUI } from '../sim/store';
 import { Amrs } from './Amrs';
 import { CameraRig } from './CameraRig';
+import { DebugProbe } from './DebugProbe';
 import { Dock } from './Dock';
 import { Hotspots } from './Hotspots';
 import { Racks } from './Racks';
@@ -76,6 +77,7 @@ export function WarehouseScene() {
       <Hotspots />
       <CameraRig />
       <StatsProbe />
+      <DebugProbe />
     </>
   );
 }

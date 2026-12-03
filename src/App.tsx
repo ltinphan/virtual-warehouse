@@ -3,7 +3,8 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { WarehouseScene } from './scene/WarehouseScene';
 import { startSim } from './sim/engine';
-import { PRESETS } from './sim/layout';
+import { TOUR_STOPS } from './sim/layout';
+import { pillPortal } from './sim/portal';
 import { useUI } from './sim/store';
 import { Hud } from './ui/Hud';
 
@@ -11,25 +12,47 @@ export function App() {
   const quality = useUI((s) => s.quality);
   const setTour = useUI((s) => s.setTour);
   const tourOn = useUI((s) => s.tourOn);
+  const tourIndex = useUI((s) => s.tourIndex);
   const requestPreset = useUI((s) => s.requestPreset);
 
   useEffect(() => {
     startSim();
   }, []);
 
-  // Guided tour: cycle the camera presets every 6 s until the user takes over.
+  // Guided tour: fly to the current stop, then auto-advance every 6 s.
+  // The interval restarts on each stop change, so every stop gets a full 6 s.
   useEffect(() => {
     if (!tourOn) return;
-    let i = 0;
+    requestPreset(TOUR_STOPS[tourIndex]);
     const timer = setInterval(() => {
-      i = (i + 1) % PRESETS.length;
-      requestPreset(PRESETS[i]);
+      useUI.getState().tourNext();
     }, 6000);
     return () => clearInterval(timer);
-  }, [tourOn, requestPreset]);
+  }, [tourOn, tourIndex, requestPreset]);
+
+  // Esc closes the info panel and stops the tour.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      useUI.getState().select(null);
+      useUI.getState().setTour(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div className="vw-root">
+      {/* Stable portal layer for the 3D hotspot pills (see sim/portal.ts).
+          Rendered before the Canvas so its ref is attached before any
+          drei Html mounts — the pills land in this layer, not in the
+          canvas wrapper. */}
+      <div
+        ref={(el) => {
+          pillPortal.current = el;
+        }}
+        className="vw-pill-layer"
+      />
       <div className="vw-canvas" onPointerDown={() => setTour(false)}>
         <Canvas
           key={quality}

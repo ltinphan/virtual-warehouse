@@ -19,8 +19,12 @@ and the robots are Next Robotics AMRs.
 - 8 AMRs driving one-way loop routes (they never pass through each other),
   with battery drain, trips to the charger, and charging.
 - Orbit + zoom + pan, preset views (Overview / Front / Left / Right / Back)
-  with smooth camera flights, blue pill hotspot labels (toggleable),
-  a guided-tour mode, click a robot or rack for its live info panel.
+  with smooth camera flights, blue pill hotspot labels (toggleable,
+  clickable), a 5-stop guided tour ("Video Guide") with captions and
+  Prev/Next/dots/auto-advance, and a docked side panel — click a robot,
+  rack or station (or its label, or a `?select=` deep link) for live info:
+  robot status/task/battery/speed/route/uptime, rack fill/stored units,
+  station throughput/queue.
 - Live FPS / draw-call / triangle readout and High/Medium/Low quality tiers
   (pixel ratio, shadows, tote count) for integrated GPUs and phones.
 
@@ -31,15 +35,20 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # typecheck + production build into dist/
 npm run preview  # serve the production build on :4173
+npm run verify:v11  # headless Playwright click checks (panels, labels, tour)
 ```
 
 ## Measure performance
 
 ```sh
-npx playwright install chromium   # once
 npm run measure                   # builds, serves, loads the page headless,
                                   # samples FPS/draw calls/triangles, screenshots
 ```
+
+Uses the Chromium already on disk (rev 1243) — `npx playwright install
+chromium` fails to download in this VM; override with `CHROMIUM_PATH` if
+your Chromium lives elsewhere. `MEASURE_QUALITY=low MEASURE_VP=800x500`
+measures a different tier/viewport.
 
 Measured on this machine (see `docs/measurements.md` when present): the
 script prints FPS, draw calls, triangles, bundle size and time to first
@@ -57,13 +66,25 @@ localhost.
   one for all rack frames), procedural low-poly geometry (no downloaded
   models), capped pixel ratio, and quality tiers that cut shadows and tote
   count on weak GPUs.
+- Bundle is split with Rolldown `advancedChunks`: app code (~30 kB) separate
+  from `vendor-three` (~757 kB) and `vendor-r3f` (~402 kB), so app-only
+  deploys don't invalidate the vendor chunks.
+- Hotspot pills render through drei Html into a fixed portal layer
+  (`src/sim/portal.ts`, rendered by App before the Canvas) — drei Html's
+  default portal target switches mid-mount and randomly drops one portal;
+  the fixed layer mounts every portal exactly once (see
+  `docs/measurements.md`, v1.1 notes).
 
 ## Layout
 
-- `src/sim/layout.ts` — hall dimensions, racks, stations, loops, presets.
+- `src/sim/layout.ts` — hall dimensions, racks, stations, loops, presets,
+  tour stops.
 - `src/sim/engine.ts` — AMR simulation (loops, battery, charging).
-- `src/sim/store.ts` — UI state (quality, labels, selection, camera, stats).
+- `src/sim/store.ts` — UI state (quality, labels, selection, camera, stats,
+  tour).
+- `src/sim/portal.ts` — stable DOM target for the hotspot pills.
 - `src/scene/` — WarehouseScene, Racks, Dock, Stations, Amrs, Hotspots,
-  CameraRig, StatsProbe.
-- `src/ui/Hud.tsx` — top bar, view presets, info panel, stats chip.
+  CameraRig, StatsProbe, DebugProbe (screen-projection test hooks).
+- `src/ui/Hud.tsx` — top bar, view presets, side panel, tour bar, stats chip.
 - `scripts/measure.mjs` — headless FPS/draw-call measurement with Playwright.
+- `scripts/verify-v11.mjs` — headless click checks (17 checks, run 3×).

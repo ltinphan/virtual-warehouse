@@ -1,6 +1,5 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getRobot, sim, type RobotMode } from '../sim/engine';
 import { useUI } from '../sim/store';
@@ -17,7 +16,6 @@ function Amr({ id }: { id: string }) {
   const lidar = useRef<THREE.Mesh>(null);
   const light = useRef<THREE.Mesh>(null);
   const select = useUI((s) => s.select);
-  const labelsOn = useUI((s) => s.labelsOn);
 
   useFrame(({ clock }) => {
     const r = getRobot(id);
@@ -35,18 +33,26 @@ function Amr({ id }: { id: string }) {
   return (
     <group
       ref={group}
-      onClick={(e) => {
-        e.stopPropagation();
-        select({ type: 'robot', id });
-      }}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        document.body.style.cursor = 'pointer';
-      }}
-      onPointerOut={() => {
-        document.body.style.cursor = 'auto';
-      }}
     >
+      {/* invisible hit box (2.2 × 1.8 × 2.6 m) — much larger than the robot
+          body, so the robot is easy to click even while moving */}
+      <mesh
+        position={[0, 0.9, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          select({ type: 'robot', id });
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        <boxGeometry args={[2.2, 1.8, 2.6]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       {/* body */}
       <mesh position={[0, 0.28, 0]} castShadow>
         <boxGeometry args={[0.95, 0.3, 1.3]} />
@@ -79,11 +85,6 @@ function Amr({ id }: { id: string }) {
           <meshStandardMaterial color="#111827" roughness={0.9} />
         </mesh>
       ))}
-      {id === 'AMR-01' && labelsOn && (
-        <Html position={[0, 1.7, 0]} center zIndexRange={[10, 0]}>
-          <div className="vw-pill">Next AMR Fleet</div>
-        </Html>
-      )}
     </group>
   );
 }
