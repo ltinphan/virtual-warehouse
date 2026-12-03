@@ -15,6 +15,7 @@ import {
   FORKLIFT_LANES,
   LEVELS,
   LOOPS,
+  RACK_ROWS,
   type Loop,
 } from './layout';
 
@@ -363,7 +364,12 @@ function createSim(): Sim {
     }
 
     r.battery = Math.max(10, r.battery - 0.11 * dt);
-    const activeRow = r.forkSide > 0 ? aisle.southRow : aisle.northRow;
+    // The fork extends sideways in the robot's local frame, so which rack
+    // it faces depends on BOTH forkSide and heading: rotation.y = -π/2
+    // maps local +X to world +Z (south), +π/2 maps it to world -Z (north).
+    // Block B ACRs (heading +π/2) have forkSide = 1 on the north side.
+    const forkDirZ = r.forkSide * (r.heading < 0 ? 1 : -1);
+    const activeRow = forkDirZ > 0 ? aisle.southRow : aisle.northRow;
 
     switch (r.acrPhase) {
       case 'toBay': {
@@ -418,6 +424,8 @@ function createSim(): Sim {
         r.phaseTimer += dt * boost;
         const k = Math.min(1, r.phaseTimer / 0.55);
         r.forkExtend = (1 - k) * r.forkSide;
+        r.task = `Retracting tote from Rack ${activeRow}`;
+        r.taskVi = `Thu càng kéo thùng ra khỏi Kệ ${activeRow}`;
         r.phaseLabel = 'Retracting tote onto mast';
         r.phaseLabelVi = 'Thu càng kéo thùng về trụ';
         if (k >= 1) {
@@ -430,6 +438,8 @@ function createSim(): Sim {
         const trayY = 1.05 + Math.min(3, r.carriedTotes) * 0.68;
         const dy = trayY - r.liftY;
         const liftSpd = 2.8 * boost * dt;
+        r.task = `Stowing tote into buffer tray #${Math.min(4, r.carriedTotes + 1)}`;
+        r.taskVi = `Xếp thùng vào khay đệm #${Math.min(4, r.carriedTotes + 1)}`;
         r.phaseLabel = `Stowing into buffer tray #${Math.min(4, r.carriedTotes + 1)}`;
         r.phaseLabelVi = `Xếp thùng vào khay đệm #${Math.min(4, r.carriedTotes + 1)}`;
         if (Math.abs(dy) <= liftSpd) {
@@ -490,13 +500,16 @@ function createSim(): Sim {
             r.to.set(ch.x, 0, ch.z);
             r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.5);
             r.divertT = 0;
-          } else {
-            r.pickCounter++;
-            r.targetX = deterministicBayX(r.aisleIndex, r.pickCounter);
-            r.targetLevel = deterministicLevel(r.aisleIndex, r.pickCounter);
-            r.forkSide = r.pickCounter % 2 === 0 ? 1 : -1;
-            r.acrPhase = 'toBay';
           }
+          // Always reset the phase and pick a fresh target here: the batch
+          // was already counted above, so returning from the charger must
+          // not re-run the unloading branch (double-count, M2).
+          r.pickCounter++;
+          r.targetX = deterministicBayX(r.aisleIndex, r.pickCounter);
+          r.targetLevel = deterministicLevel(r.aisleIndex, r.pickCounter);
+          r.forkSide = r.pickCounter % 2 === 0 ? 1 : -1;
+          r.acrPhase = 'toBay';
+          r.phaseTimer = 0;
         }
         break;
       }
@@ -547,7 +560,9 @@ function createSim(): Sim {
       r.pos.lerpVectors(r.from, r.to, k);
       const dir = new THREE.Vector3().subVectors(r.to, r.from);
       if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
-      r.carriedTotes = 0;
+      // Keep carried totes visible while diverting to charge (n5): the
+      // 'route' branch recomputes carriedTotes from r.u on rejoin, so
+      // nothing goes stale — the tote just rides along to the charger.
       r.task = r.mode === 'toCharger' ? 'Heading to induction charger' : 'Rejoining shuttle loop';
       r.taskVi = r.mode === 'toCharger' ? 'Di chuyển tới đế sạc cảm ứng' : 'Nhập lại vòng trung chuyển';
       r.phaseLabel = r.mode === 'toCharger' ? 'Low battery transit' : 'Returning to route';
@@ -667,7 +682,15 @@ function createSim(): Sim {
 export const sim = createSim();
 
 const simStartedAt = performance.now();
-let lastFrameTickAt = 0;
+/** Picks already counted before this session started (seeded baseline). */
+const picksAtStart = sim.totalPicks;
+/**
+ * Wall-clock ms of the last sim advance, by EITHER the frame tick or the
+ * fallback interval — the one shared clock both paths advance from (M1).
+ * Before this, a slow frame (e.g. a 250 ms gap) was counted once by the
+ * frame tick (full dt) and again by the fallback (+0.1 s) — ~40% fast at 1×.
+ */
+let lastAdvanceAt = 0;
 
 /** Seconds since the sim started. */
 export function getUptimeSeconds(): number {
@@ -677,9 +700,17 @@ export function getUptimeSeconds(): number {
 /** Advance simulation from R3F useFrame at smooth frame rate. */
 export function stepSimFromFrame(dt: number, speedMultiplier: number): void {
   const now = performance.now();
-  lastFrameTickAt = now;
+  // Advance only by the wall time since the last advance (either path),
+  // capped at 0.25 s — the passed dt is the same interval on the first
+  // frame, but the clock is the single source of truth afterwards, so the
+  // fallback can never double-count time the frame tick already covered.
+  const elapsed =
+    lastAdvanceAt === 0
+      ? Math.min(0.25, dt)
+      : Math.min(0.25, Math.max(0, (now - lastAdvanceAt) / 1000));
+  lastAdvanceAt = now;
   if (speedMultiplier <= 0) return;
-  sim.tick(dt * speedMultiplier, now);
+  sim.tick(elapsed * speedMultiplier, now);
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -689,9 +720,14 @@ export function startSim(getSpeed?: () => number): void {
   if (timer) return;
   timer = setInterval(() => {
     const now = performance.now();
-    if (now - lastFrameTickAt < 140) return;
+    if (now - lastAdvanceAt < 140) return;
     const mult = getSpeed ? getSpeed() : 1;
-    if (mult > 0) sim.tick(0.1 * mult, now);
+    // Advance only the time since the last advance (either path), so a
+    // frame tick landing just after this check is never double-counted.
+    // The clock is updated even while paused so resuming injects no jump.
+    const elapsed = Math.min(0.25, (now - lastAdvanceAt) / 1000);
+    lastAdvanceAt = now;
+    if (mult > 0) sim.tick(elapsed * mult, now);
   }, 100);
 }
 
@@ -705,15 +741,23 @@ export function getWesMetrics(): WesMetrics {
   const now = performance.now();
   const waveActive = now < sim.waveUntil;
   const waveRemainingSec = waveActive ? Math.ceil((sim.waveUntil - now) / 1000) : 0;
-  const wobble = Math.round(28 * Math.sin(now / 9000));
-  const picksPerHour = (waveActive ? 1940 : 1440) + wobble;
+  // Picks/hr is derived from picks actually completed in this session, not
+  // scripted: the seeded baseline is pre-session, so only the delta counts.
+  // The 60 s floor keeps the first minute from extrapolating a handful of
+  // picks into an absurd hourly rate. During a Peak Wave the rate rises
+  // naturally because the sim itself ticks faster.
+  const uptimeSec = Math.max(60, (now - simStartedAt) / 1000);
+  const picksPerHour = Math.round(((sim.totalPicks - picksAtStart) / uptimeSec) * 3600);
   const activeFleet = sim.robots.filter((r) => r.mode !== 'charging').length;
+  // Storage density is a fact about the rack layout, not a marketing
+  // multiple: 6 levels × total bays across all rows.
+  const totalBays = RACK_ROWS.reduce((n, row) => n + row.levels * row.slotsPerLevel, 0);
   return {
     picksPerHour,
     activeOrders: sim.activeOrders,
     completedOrders: sim.completedOrders,
     totalPicks: sim.totalPicks,
-    storageDensityLabel: '6L · +400%',
+    storageDensityLabel: `6L · ${totalBays.toLocaleString()} bays`,
     activeFleet,
     totalFleet: sim.robots.length,
     waveActive,

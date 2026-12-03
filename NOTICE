@@ -1,0 +1,22 @@
+# NOTICE — Third-Party Notices
+
+This project is a clean-room rebuild: all simulation logic, spatial
+coordinates, UI components, and articulated robot assemblies are authored
+from scratch, and all textures are canvas-generated. The only third-party
+3D assets in the repository are the following, used under their stated
+license:
+
+## NVIDIA SimReady Assets (CC-BY-4.0)
+
+- Files: `public/models/simready/forklift.glb`
+  (`vehicle_forklift_blue_a01`), `public/models/simready/robot_arm.glb`
+  (`robotic_system_arm_b01`), `public/models/simready/pallet_jack.glb`
+  (`palletJack_lowProfile_a01`), `public/models/simready/small_amr.glb`
+  (`robotics_small_bot_a01`).
+- Source: NVIDIA SimReady Assets — the official NVIDIA SimReady catalog
+  on Hugging Face: <https://huggingface.co/datasets/nvidia/simready-assets>
+  (converted via `codepawl/simready-glb` LOD3 WebGL builds).
+- License: Creative Commons Attribution 4.0 International (CC-BY-4.0).
+  License text: <https://creativecommons.org/licenses/by/4.0/>
+- Attribution: © NVIDIA Corporation — SimReady Assets, licensed under
+  CC-BY-4.0.

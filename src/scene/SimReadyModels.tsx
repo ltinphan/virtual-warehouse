@@ -152,7 +152,7 @@ export function SimReadyForkliftBody({ lowDetail = false }: { lowDetail?: boolea
       </mesh>
       <mesh position={[0, 1.32, -0.15]} castShadow>
         <boxGeometry args={[1.0, 1.1, 1.2]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.4} wireframe />
+        <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.4} />
       </mesh>
       <mesh position={[-0.28, 0.14, 0.88]}>
         <boxGeometry args={[0.12, 0.06, 0.95]} />

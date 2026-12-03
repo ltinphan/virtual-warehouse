@@ -81,7 +81,10 @@ try {
     await page.waitForTimeout(400);
   };
 
-  await page.goto(`${BASE}/?quality=low`, { waitUntil: 'domcontentloaded' });
+  // tourManual=1 disables the tour auto-advance interval (test hook) so
+  // the manual tour checks below are deterministic; auto-advance gets its
+  // own plain load in §7b.
+  await page.goto(`${BASE}/?quality=low&tourManual=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
   await page.waitForTimeout(1500);
 
@@ -95,12 +98,18 @@ try {
   check('panel closes via × button', (await page.locator('.vw-panel').count()) === 0);
 
   // --- 2. Robot geometry click opens the robot panel (bigger hit box) ---
+  // Pause the sim first: a live robot drives on between the projection and
+  // the click, and ACRs sit inside 8.4 m rack aisles, so their projected
+  // point usually raycasts the rack in front of them. AMRs run on open
+  // floor loops, so prefer one; fall back to any visible robot.
+  await page.getByRole('button', { name: 'Speed ⏸' }).click();
+  await page.waitForTimeout(300);
   const robots = await page.evaluate(() => window.__vwRobots || []);
   const visible = robots.filter((r) => r.z < 1 && r.x > 60 && r.x < 1220 && r.y > 110 && r.y < 740);
-  if (visible.length === 0) {
+  const target = visible.find((r) => r.kind === 'amr') ?? visible[0];
+  if (!target) {
     check('robot geometry click opens robot panel', false, 'no robot on screen');
   } else {
-    const target = visible[0];
     await page.mouse.click(target.x, target.y);
     await page.waitForTimeout(800);
     heading = await panelHeading();
@@ -114,11 +123,12 @@ try {
   }
 
   // --- 3. Rack geometry click opens the rack panel ---
-  // Project the LEFT end of rack A1 — the ray there passes over rack A3
-  // (which sits in front of A1 from the Overview camera), so the click
-  // must land on A1, not on the nearer row.
+  // Project the LEFT end of rack A4 — the front row from the Overview
+  // camera, so the ray is unoccluded. (A1's left end no longer works:
+  // from the v1.2 lower camera [40,30,48] the ray to A1 clips the top of
+  // A3 in front of it; the v2 camera [48,44,56] used to clear it.)
   const pt = await page.evaluate(() =>
-    window.__vwProject ? window.__vwProject(-37, 4.2, -24.5) : null,
+    window.__vwProject ? window.__vwProject(-37, 4.2, -8.0) : null,
   );
   if (!pt) {
     check('rack geometry click opens rack panel', false, 'no __vwProject hook');
@@ -127,12 +137,14 @@ try {
     await page.waitForTimeout(800);
     heading = await panelHeading();
     check(
-      'rack geometry click opens Rack A1 panel',
-      heading.includes('Rack A1'),
+      'rack geometry click opens Rack A4 panel',
+      heading.includes('Rack A4'),
       `${heading} (clicked ${Math.round(pt[0])},${Math.round(pt[1])})`,
     );
     await closePanel();
   }
+  // Resume the sim (paused for the geometry clicks above).
+  await page.getByRole('button', { name: 'Speed 1×' }).click();
 
   // --- 4. Label pill click opens the station panel ---
   await page.getByText('Inbound Station', { exact: true }).click();
@@ -169,7 +181,8 @@ try {
   check('all 5 preset buttons click without error', errors.length === 0, errors.join(' | '));
   await page.screenshot({ path: join(__dirname, 'shot-v11-front.png') });
 
-  // --- 7. Guided tour: start / next / prev / auto-advance / dot / stop ---
+  // --- 7. Guided tour: start / next / prev / dot / stop (manual mode:
+  // tourManual=1 on this load, so the 6 s interval never fires mid-check) ---
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
   let tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
@@ -183,9 +196,6 @@ try {
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
   check('tour Previous returns to stop 1/6', tour.includes('1 / 6'), tour);
-  await page.waitForTimeout(6500);
-  tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour auto-advances after 6 s', tour.includes('2 / 6'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(500);
   check('tour stops via Stop tour button', (await page.locator('.vw-tour').count()) === 0);
@@ -195,6 +205,18 @@ try {
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
   check('tour dot jumps to stop 6/6', tour.includes('6 / 6'), tour);
+  await tourButton('Stop tour').click();
+  await page.waitForTimeout(400);
+
+  // --- 7b. Guided tour auto-advance (live interval needs its own load:
+  // tourManual=1 disables the interval, so reload without it) ---
+  await page.goto(`${BASE}/?quality=low`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  await tourButton('Video Guide').click();
+  await page.waitForTimeout(6500);
+  tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
+  check('tour auto-advances after 6 s', tour.includes('2 / 6'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(400);
 

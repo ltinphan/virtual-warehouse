@@ -25,7 +25,7 @@ All simulation logic, spatial coordinates, UI components, and articulated robot 
 ## 3. Hybrid 3D Asset Pipeline (NVIDIA SimReady + Articulated Procedural)
 
 1. **NVIDIA SimReady CC-BY-4.0 Assets (`public/models/simready/`)**:
-   - Sourced from NVIDIA's open SimReady catalog (`codepawl/simready-glb` LOD3 WebGL builds) with `EXT_meshopt_compression`, `KHR_mesh_quantization`, and `KHR_texture_basisu`:
+   - Sourced from NVIDIA's open SimReady catalog — <https://huggingface.co/datasets/nvidia/simready-assets> (`codepawl/simready-glb` LOD3 WebGL builds) with `EXT_meshopt_compression`, `KHR_mesh_quantization`, and `KHR_texture_basisu` — under **Creative Commons Attribution 4.0 International (CC-BY-4.0)**, license text: <https://creativecommons.org/licenses/by/4.0/> (see also `NOTICE` at the repository root):
      - `forklift.glb` (`vehicle_forklift_blue_a01`, 368 KB) — Autonomous Dock Forklifts (`FLT-01`, `FLT-02`)
      - `small_amr.glb` (`robotics_small_bot_a01`, 475 KB) — Shuttle Floor AMRs (`AMR-01..04`)
      - `robot_arm.glb` (`robotic_system_arm_b01`, 662 KB) — Outbound Loop Packing Cell (`WS2`)

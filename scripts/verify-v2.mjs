@@ -75,13 +75,17 @@ try {
   };
 
   // --- Phase A: High-Detail SimReady GLB Decode & Visual Captures ---
-  await page.goto(`${BASE}/?quality=medium`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/?quality=high`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
+  // 180 s, not 15 s: at ?quality=high under SwiftShader the KTX2/meshopt
+  // decode of the larger GLBs (robot_arm, small_amr) is slow but
+  // error-free — runs have needed anywhere from ~40 s to over 60 s for
+  // all 4, with the biggest model last. Real GPUs do this in seconds.
   await page
     .waitForFunction(
       () => (window.__vwSimReadyLoaded?.length ?? 0) >= 4 || (window.__vwSimReadyErrors?.length ?? 0) > 0,
       null,
-      { timeout: 15000 },
+      { timeout: 180000 },
     )
     .catch(() => {});
   await page.waitForTimeout(1200);
@@ -100,7 +104,7 @@ try {
     simReadyStatus.loaded.length === 4 && simReadyStatus.errors.length === 0,
     JSON.stringify(simReadyStatus),
   );
-  await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png'), timeout: 120000 });
 
   // Capture close-up high-detail SimReady shots via deep-link + zone view
   await page.goto(`${BASE}/?quality=medium&select=ACR-02`, { waitUntil: 'domcontentloaded' });
@@ -113,7 +117,7 @@ try {
     if (btn) btn.click();
   });
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png'), timeout: 120000 });
 
   await page.evaluate(() => {
     const btn = Array.from(document.querySelectorAll('.vw-bottombar button')).find(
@@ -122,7 +126,7 @@ try {
     if (btn) btn.click();
   });
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-dock-forklift.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-dock-forklift.png'), timeout: 120000 });
 
   // --- Phase B: Fast Interactive Verification (?quality=low for smooth SwiftShader FPS) ---
   await page.goto(`${BASE}/?quality=low`, { waitUntil: 'domcontentloaded' });
@@ -188,7 +192,10 @@ try {
   await closePanel();
 
   // Interactive 2D Minimap click + collapse/expand
-  await page.locator('.vw-minimap-svg [data-robot-id="AMR-02"]').click();
+  // The marker rides the live sim (position updates every tick), so it is
+  // never "stable" for Playwright's default actionability check — force
+  // the click; the handler still fires on the marker element.
+  await page.locator('.vw-minimap-svg [data-robot-id="AMR-02"]').click({ force: true });
   await page.waitForTimeout(400);
   heading = await panelHeading();
   check('2D Minimap marker click selects AMR-02', heading.includes('AMR-02'), heading);
@@ -218,7 +225,7 @@ try {
   await page.waitForTimeout(350);
   const h1Vi = await page.locator('.vw-brand h1').innerText();
   check('Language toggle VI translates header & UI', h1Vi.includes('Kho Tự Động 3D'), h1Vi);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png'), timeout: 120000 });
   await page.locator('#vw-lang-en').click();
   await page.waitForTimeout(250);
 
