@@ -1,22 +1,23 @@
 /**
  * Hall structure: steel columns, open roof trusses and rows of emissive
- * ceiling light panels. The roof is open framework (no solid ceiling) so
- * the high Overview camera still sees the floor — the trusses read as
- * structure from above and as a real ceiling from eye level.
+ * ceiling light panels positioned cleanly above the 9.6 m 8-level ASRS racks
+ * and 9.8 m telescopic ACR masts (`HALL.wallH = 10.8 m`).
  */
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { HALL } from '../sim/layout';
 
 function useInstanced(
   transforms: Array<{ p: [number, number, number]; s: [number, number, number] }>,
   material: THREE.Material,
+  castShadow = true,
 ): THREE.InstancedMesh {
   return useMemo(() => {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const m = new THREE.InstancedMesh(geo, material, Math.max(1, transforms.length));
-    m.castShadow = true;
+    m.castShadow = castShadow;
     m.receiveShadow = true;
+    m.raycast = () => undefined;
     const dummy = new THREE.Object3D();
     transforms.forEach((t, i) => {
       dummy.position.set(...t.p);
@@ -28,7 +29,7 @@ function useInstanced(
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
     return m;
-  }, [transforms, material]);
+  }, [transforms, material, castShadow]);
 }
 
 export function Structure() {
@@ -47,43 +48,61 @@ export function Structure() {
     [],
   );
 
-  // Columns along the north and west walls, every 10 m.
+  const trussY = HALL.wallH - 0.45;
+  const purlinY = HALL.wallH - 0.15;
+  const lightY = HALL.wallH - 0.65;
+
   const columns = useMemo(() => {
     const t: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
-    for (let x = -45; x <= 45; x += 10) t.push({ p: [x, HALL.wallH / 2, -HALL.z + 0.4], s: [0.4, HALL.wallH, 0.4] });
-    for (let z = -25; z <= 25; z += 10) t.push({ p: [-HALL.x + 0.4, HALL.wallH / 2, z], s: [0.4, HALL.wallH, 0.4] });
-    // East wall columns (between dock doors) — visible from the Front view.
-    for (const z of [-27, -15, -5, 5, 15, 27]) t.push({ p: [HALL.x - 0.4, HALL.wallH / 2, z], s: [0.4, HALL.wallH, 0.4] });
+    for (let x = -48; x <= 48; x += 12) {
+      t.push({ p: [x, HALL.wallH / 2, -HALL.z + 0.4], s: [0.42, HALL.wallH, 0.42] });
+    }
+    for (let z = -28; z <= 28; z += 11) {
+      t.push({ p: [-HALL.x + 0.4, HALL.wallH / 2, z], s: [0.42, HALL.wallH, 0.42] });
+    }
+    for (const z of [-28, -15, -5, 5, 15, 28]) {
+      t.push({ p: [HALL.x - 0.4, HALL.wallH / 2, z], s: [0.42, HALL.wallH, 0.42] });
+    }
     return t;
   }, []);
 
-  // Roof trusses: deep beams spanning x at y≈8.6, plus purlins spanning z.
   const trusses = useMemo(() => {
     const t: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
-    for (const z of [-26, -16, -6, 4, 14, 24]) {
-      t.push({ p: [0, 8.55, z], s: [HALL.x * 2, 0.3, 0.2] });
+    for (const z of [-27, -16.5, -6, 4.5, 15, 25.5]) {
+      t.push({ p: [0, trussY, z], s: [HALL.x * 2, 0.32, 0.22] });
     }
     for (let x = -45; x <= 45; x += 15) {
-      t.push({ p: [x, 8.85, 0], s: [0.16, 0.22, HALL.z * 2] });
+      t.push({ p: [x, purlinY, 0], s: [0.16, 0.22, HALL.z * 2] });
     }
     return t;
-  }, []);
+  }, [trussY, purlinY]);
 
-  // Ceiling light panels: 2.4 × 1.2 m emissive panels hanging just under
-  // the trusses, in rows over the aisles and the dock apron.
   const panels = useMemo(() => {
     const t: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
-    for (const z of [-22, -11, 0, 11, 22]) {
+    for (const z of [-23, -11.5, 0, 11.5, 23]) {
       for (let x = -44; x <= 44; x += 11) {
-        t.push({ p: [x, 8.35, z], s: [2.6, 0.08, 1.3] });
+        t.push({ p: [x, lightY, z], s: [2.6, 0.08, 1.3] });
       }
     }
     return t;
-  }, []);
+  }, [lightY]);
 
-  const columnMesh = useInstanced(columns, steel);
-  const trussMesh = useInstanced(trusses, steel);
-  const panelMesh = useInstanced(panels, panelMat);
+  const columnMesh = useInstanced(columns, steel, true);
+  const trussMesh = useInstanced(trusses, steel, false);
+  const panelMesh = useInstanced(panels, panelMat, false);
+
+  useLayoutEffect(() => {
+    return () => {
+      columnMesh.geometry.dispose();
+      trussMesh.geometry.dispose();
+      panelMesh.geometry.dispose();
+      steel.dispose();
+      panelMat.dispose();
+      columnMesh.dispose();
+      trussMesh.dispose();
+      panelMesh.dispose();
+    };
+  }, [columnMesh, trussMesh, panelMesh, steel, panelMat]);
 
   return (
     <group>

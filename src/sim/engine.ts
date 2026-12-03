@@ -1,27 +1,66 @@
 /**
- * Simulation: 8 AMRs on one-way closed loops (discrete 100 ms tick).
- * Runs outside React — the 3D components read this mutable state in useFrame
- * and move meshes directly, so the tick never triggers a React render.
+ * Shared-clock discrete + frame-interpolated ASRS simulation engine:
+ *  - 6 Twin-Mast 10 m Telescopic ACRs (ACR-01..06, 6-tote buffer, 8-level reach)
+ *  - 4 Under-Rack K50 Shuttle AMRs (AMR-01..04, passing under 0.90 m bottom shelf)
+ *  - 2 Autonomous SimReady Counterbalance Forklifts (FLT-01..02)
  */
 import * as THREE from 'three';
-import { CHARGERS, LOOPS, type Loop } from './layout';
+import {
+  ACR_AISLES,
+  ACR_CHARGERS,
+  CHARGERS,
+  FORKLIFT_LANES,
+  LEVELS,
+  LOOPS,
+  RACK_ROWS,
+  type AcrAisle,
+  type Loop,
+} from './layout';
 
+export type RobotKind = 'acr' | 'amr' | 'forklift';
 export type RobotMode = 'route' | 'toCharger' | 'charging' | 'toRoute';
+export type AcrPhase =
+  | 'toBay'
+  | 'lifting'
+  | 'extending'
+  | 'retracting'
+  | 'lowering'
+  | 'toTransfer'
+  | 'unloading';
+export type ForkliftPhase = 'toDock' | 'pickingPallet' | 'toStaging' | 'droppingPallet';
 
 export interface RobotState {
   id: string;
+  kind: RobotKind;
+  modelName: string;
+  assetSource: string;
+  zoneName: string;
+  zoneNameVi: string;
   loopId: string;
-  /** 0..1 along the loop curve */
   u: number;
   speed: number;
   battery: number;
   mode: RobotMode;
   pos: THREE.Vector3;
-  /** heading in radians (rotation.y) */
   heading: number;
   task: string;
-  taskUntil: number;
-  /** diversion animation */
+  taskVi: string;
+  phaseLabel: string;
+  phaseLabelVi: string;
+  liftY: number;
+  targetLevel: number;
+  forkExtend: number;
+  forkSide: 1 | -1;
+  carriageHasTote: boolean;
+  carriedTotes: number;
+  maxTotes: number;
+  acrPhase: AcrPhase;
+  fltPhase: ForkliftPhase;
+  aisleIndex: number;
+  laneIndex: number;
+  targetX: number;
+  phaseTimer: number;
+  pickCounter: number;
   from: THREE.Vector3;
   to: THREE.Vector3;
   divertT: number;
@@ -30,20 +69,24 @@ export interface RobotState {
   chargerIndex: number;
 }
 
-const TASKS = [
-  'Delivering totes to Outbound',
-  'Picking at Rack B2',
-  'Restocking Rack A1',
-  'Returning to dock',
-  'Delivering totes to Packing',
-];
+export interface WesMetrics {
+  picksPerHour: number;
+  activeOrders: number;
+  completedOrders: number;
+  totalPicks: number;
+  storageDensityLabel: string;
+  activeFleet: number;
+  totalFleet: number;
+  waveActive: boolean;
+  waveRemainingSec: number;
+}
 
-/** Rounded-rectangle closed curve (smooth corners, one-way). */
+const TOTAL_BAYS = RACK_ROWS.reduce((acc, r) => acc + r.levels * r.slotsPerLevel, 0);
+
 function roundedRectCurve(loop: Loop, y: number): THREE.CatmullRomCurve3 {
   const { x0, z0, x1, z1, corner: r } = loop;
   const pts: THREE.Vector3[] = [];
   const corners: Array<[number, number, number, number]> = [
-    // [cx, cz, startAngle, endAngle] — arc centres, angles in the x/z plane
     [x1 - r, z0 + r, -Math.PI / 2, 0],
     [x1 - r, z1 - r, 0, Math.PI / 2],
     [x0 + r, z1 - r, Math.PI / 2, Math.PI],
@@ -58,23 +101,40 @@ function roundedRectCurve(loop: Loop, y: number): THREE.CatmullRomCurve3 {
   return new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.1);
 }
 
+function deterministicBayX(aisleIdx: number, step: number): number {
+  const aisle = ACR_AISLES[aisleIdx];
+  const span = aisle.xMax - aisle.xMin;
+  const slot = ((aisleIdx * 7 + step * 5 + 3) % 18) / 17;
+  return aisle.xMin + slot * span;
+}
+
+function deterministicLevel(aisleIdx: number, step: number): number {
+  return (aisleIdx * 3 + step * 3 + 1) % LEVELS.length;
+}
+
+/**
+ * Resolve which rack row (northRow at -Z or southRow at +Z) the ACR's local +X/-X
+ * telescopic fork physically reaches into given its current yaw `heading`.
+ * Local (forkSide, 0, 0) rotated by heading θ has world Z = -forkSide * sin(θ).
+ */
+function resolveForkRow(heading: number, forkSide: 1 | -1, aisle: AcrAisle): string {
+  const worldZDir = -forkSide * Math.sin(heading);
+  return worldZDir >= 0 ? aisle.southRow : aisle.northRow;
+}
+
 export interface Sim {
   robots: RobotState[];
   curves: Map<string, THREE.CatmullRomCurve3>;
   lengths: Map<string, number>;
+  totalPicks: number;
+  completedOrders: number;
+  activeOrders: number;
+  waveUntil: number;
+  /** Sliding-window simulated timestamps (seconds) of completed tote picks */
+  pickHistorySec: number[];
+  simClockSec: number;
   tick: (dt: number, now: number) => void;
-}
-
-function pickTask(robot: RobotState, now: number): string {
-  if (robot.mode === 'charging') return 'Charging at dock';
-  if (robot.mode === 'toCharger') return 'Heading to charger';
-  if (robot.mode === 'toRoute') return 'Returning to route';
-  if (now > robot.taskUntil) {
-    const idx = Math.floor(now / 20000) % TASKS.length;
-    robot.task = TASKS[(idx + Number(robot.id.slice(-1))) % TASKS.length];
-    robot.taskUntil = now + 20000;
-  }
-  return robot.task;
+  triggerPeakWave: () => void;
 }
 
 function createSim(): Sim {
@@ -87,108 +147,616 @@ function createSim(): Sim {
   }
 
   const robots: RobotState[] = [];
-  const perLoop: Record<string, number> = { 'loop-a': 2, 'loop-b': 2, 'loop-c': 2, 'loop-d': 2 };
-  let n = 0;
-  for (const loop of LOOPS) {
-    const count = perLoop[loop.id] ?? 2;
-    for (let i = 0; i < count; i++) {
-      n++;
-      const u = (i + 0.5) / count;
-      const curve = curves.get(loop.id)!;
-      const pos = curve.getPointAt(u);
-      const tan = curve.getTangentAt(u);
-      robots.push({
-        id: `AMR-${String(n).padStart(2, '0')}`,
-        loopId: loop.id,
-        u,
-        speed: 1.1 + (n % 3) * 0.15,
-        battery: 55 + ((n * 37) % 45),
-        mode: 'route',
-        pos: pos.clone(),
-        heading: Math.atan2(tan.x, tan.z),
-        task: TASKS[n % TASKS.length],
-        taskUntil: 0,
-        from: new THREE.Vector3(),
-        to: new THREE.Vector3(),
-        divertT: 0,
-        divertDur: 1,
-        resumeU: u,
-        chargerIndex: n % CHARGERS.length,
-      });
+
+  // 1. Six 10 m Twin-Mast Telescopic ACRs (ACR-01 .. ACR-06)
+  const initialPhases: AcrPhase[] = [
+    'lifting',
+    'extending',
+    'toBay',
+    'retracting',
+    'toTransfer',
+    'lifting',
+  ];
+  for (let i = 0; i < 6; i++) {
+    const aisle = ACR_AISLES[i];
+    const phase = initialPhases[i];
+    const lvl = deterministicLevel(i, 1);
+    const bayX = deterministicBayX(i, 1);
+    const startX = phase === 'toTransfer' ? (aisle.xMin + aisle.transferX) * 0.5 : bayX;
+    const targetX = phase === 'toTransfer' ? aisle.transferX : deterministicBayX(i, 2);
+    const heading =
+      phase === 'toBay' || phase === 'toTransfer'
+        ? targetX >= startX
+          ? Math.PI / 2
+          : -Math.PI / 2
+        : i < 3
+          ? -Math.PI / 2
+          : Math.PI / 2;
+    const forkSide: 1 | -1 = i % 2 === 0 ? 1 : -1;
+    const rowId = resolveForkRow(heading, forkSide, aisle);
+    const startLift =
+      phase === 'extending' || phase === 'retracting'
+        ? LEVELS[lvl]
+        : phase === 'lifting'
+          ? LEVELS[Math.max(1, lvl - 1)]
+          : 1.05;
+
+    robots.push({
+      id: `ACR-${String(i + 1).padStart(2, '0')}`,
+      kind: 'acr',
+      modelName: '10 m Twin-Mast Telescopic ACR · 6-Tray Buffer',
+      assetSource: 'CAD (.STEP) + Blender 4.x Beveled PBR Kit (acr_robot_10m.glb)',
+      zoneName: `High-Bay Block ${aisle.block} · Aisle ${(i % 3) + 1}`,
+      zoneNameVi: `Kệ 8 tầng Khối ${aisle.block} · Lối đi ${(i % 3) + 1}`,
+      loopId: aisle.id,
+      u: 0,
+      speed: 1.65 + (i % 3) * 0.12,
+      battery: 68 + ((i * 19) % 30),
+      mode: 'route',
+      pos: new THREE.Vector3(startX, 0, aisle.z),
+      heading,
+      task: `Picking tote at Rack ${rowId} · Level ${lvl + 1}`,
+      taskVi: `Gắp thùng tại Kệ ${rowId} · Tầng ${lvl + 1}`,
+      phaseLabel: `Mast at L${lvl + 1}`,
+      phaseLabelVi: `Trụ nâng tầng ${lvl + 1}`,
+      liftY: startLift,
+      targetLevel: lvl,
+      forkExtend: phase === 'extending' ? 0.65 * forkSide : phase === 'retracting' ? 0.5 * forkSide : 0,
+      forkSide,
+      carriageHasTote: phase === 'retracting',
+      carriedTotes: (i + 1) % 5,
+      maxTotes: 6,
+      acrPhase: phase,
+      fltPhase: 'toDock',
+      aisleIndex: i,
+      laneIndex: 0,
+      targetX,
+      phaseTimer: 0.25,
+      pickCounter: i + 2,
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      divertT: 0,
+      divertDur: 1,
+      resumeU: 0,
+      chargerIndex: i < 3 ? 0 : 1,
+    });
+  }
+
+  // 2. Four Under-Rack K50 Shuttle AMRs (AMR-01 .. AMR-04)
+  for (let i = 0; i < 4; i++) {
+    const loop = LOOPS[i < 2 ? 0 : 1];
+    const u = ((i % 2) + 0.35) / 2;
+    const curve = curves.get(loop.id)!;
+    const pos = curve.getPointAt(u);
+    const tan = curve.getTangentAt(u);
+    const isWest = i < 2;
+    robots.push({
+      id: `AMR-${String(i + 1).padStart(2, '0')}`,
+      kind: 'amr',
+      modelName: 'K50 Under-Rack Shuttle AMR · 600 kg',
+      assetSource: 'CAD (.STEP) + Blender 4.x PBR Kit (k50_amr.glb)',
+      zoneName: isWest ? 'Block A Under-Rack ↔ U-Pick' : 'Block B Under-Rack ↔ Outbound',
+      zoneNameVi: isWest ? 'Gầm Kệ A ↔ Trạm chữ U' : 'Gầm Kệ B ↔ Trạm Xuất Loop',
+      loopId: loop.id,
+      u,
+      speed: 1.55 + (i % 2) * 0.2,
+      battery: 58 + ((i * 29) % 38),
+      mode: 'route',
+      pos: pos.clone(),
+      heading: Math.atan2(tan.x, tan.z),
+      task: isWest ? 'Under-rack tote shuttle to U-Pick' : 'Under-rack tote feed to Outbound',
+      taskVi: isWest ? 'Xuyên gầm kệ cấp thùng ra Trạm chữ U' : 'Xuyên gầm kệ cấp thùng ra Loop',
+      phaseLabel: u < 0.56 ? 'Loaded · Turntable raised' : 'Under-rack return leg',
+      phaseLabelVi: u < 0.56 ? 'Có tải · Đã nâng mâm' : 'Chui gầm kệ quay về',
+      liftY: 0.26,
+      targetLevel: 0,
+      forkExtend: 0,
+      forkSide: 1,
+      carriageHasTote: false,
+      carriedTotes: u < 0.56 ? 1 : 0,
+      maxTotes: 1,
+      acrPhase: 'toBay',
+      fltPhase: 'toDock',
+      aisleIndex: 0,
+      laneIndex: 0,
+      targetX: 0,
+      phaseTimer: 0,
+      pickCounter: 0,
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      divertT: 0,
+      divertDur: 1,
+      resumeU: u,
+      chargerIndex: i % CHARGERS.length,
+    });
+  }
+
+  // 3. Two Autonomous SimReady Forklifts (FLT-01 .. FLT-02)
+  for (let i = 0; i < 2; i++) {
+    const lane = FORKLIFT_LANES[i];
+    const startX = i === 0 ? 37.5 : 42.5;
+    const startPhase: ForkliftPhase = i === 0 ? 'toDock' : 'toStaging';
+    robots.push({
+      id: `FLT-${String(i + 1).padStart(2, '0')}`,
+      kind: 'forklift',
+      modelName: 'Autonomous Counterbalance Forklift · 1,500 kg',
+      assetSource: 'NVIDIA SimReady CC-BY-4.0 (vehicle_forklift_blue_a01)',
+      zoneName: lane.name,
+      zoneNameVi: i === 0 ? 'Hành lang Dock Bắc' : 'Hành lang Dock Nam',
+      loopId: lane.id,
+      u: 0,
+      speed: 1.3,
+      battery: 82 + i * 9,
+      mode: 'route',
+      pos: new THREE.Vector3(startX, 0, lane.z),
+      heading: startPhase === 'toDock' ? Math.PI / 2 : -Math.PI / 2,
+      task: startPhase === 'toDock' ? 'Loading freight bay trailer' : 'Transferring pallet to staging',
+      taskVi: startPhase === 'toDock' ? 'Xếp pallet lên cửa container' : 'Đưa pallet về bãi tập kết',
+      phaseLabel: startPhase === 'toDock' ? 'Approaching dock' : 'Carrying pallet',
+      phaseLabelVi: startPhase === 'toDock' ? 'Tiến vào cửa Dock' : 'Đang chở pallet',
+      liftY: startPhase === 'toStaging' ? 0.42 : 0.14,
+      targetLevel: 0,
+      forkExtend: 0,
+      forkSide: 1,
+      carriageHasTote: false,
+      carriedTotes: startPhase === 'toStaging' ? 1 : 0,
+      maxTotes: 1,
+      acrPhase: 'toBay',
+      fltPhase: startPhase,
+      aisleIndex: 0,
+      laneIndex: i,
+      targetX: startPhase === 'toDock' ? lane.xDock : lane.xStaging,
+      phaseTimer: 0,
+      pickCounter: 0,
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      divertT: 0,
+      divertDur: 1,
+      resumeU: 0,
+      chargerIndex: i,
+    });
+  }
+
+  // Seed sliding-window pick history over [-60s .. 0s] at baseline cadence (~0.4 picks/s = 1,440/hr)
+  const seededHistory: number[] = [];
+  for (let t = -59.5; t <= 0; t += 2.5) {
+    seededHistory.push(t);
+  }
+
+  const state: Sim = {
+    robots,
+    curves,
+    lengths,
+    totalPicks: 164,
+    completedOrders: 46,
+    activeOrders: 18,
+    waveUntil: 0,
+    pickHistorySec: seededHistory,
+    simClockSec: 0,
+    tick,
+    triggerPeakWave() {
+      const now = performance.now();
+      state.waveUntil = Math.max(now, state.waveUntil) + 25000;
+      state.activeOrders = Math.min(99, state.activeOrders + 24);
+    },
+  };
+
+  function advanceNextAcrPickTarget(r: RobotState): void {
+    r.pickCounter++;
+    r.targetX = deterministicBayX(r.aisleIndex, r.pickCounter);
+    r.targetLevel = deterministicLevel(r.aisleIndex, r.pickCounter);
+    r.forkSide = r.pickCounter % 2 === 0 ? 1 : -1;
+    r.acrPhase = 'toBay';
+    r.phaseTimer = 0;
+  }
+
+  function tickAcr(r: RobotState, dt: number, boost: number): void {
+    const aisle = ACR_AISLES[r.aisleIndex];
+    const spd = r.speed * boost;
+
+    if (r.mode === 'toCharger' || r.mode === 'toRoute') {
+      r.divertT += dt * boost;
+      const k = Math.min(1, r.divertT / r.divertDur);
+      r.pos.lerpVectors(r.from, r.to, k);
+      const dir = new THREE.Vector3().subVectors(r.to, r.from);
+      if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
+      r.task = r.mode === 'toCharger' ? 'Diverting to ACR fast charger' : 'Re-entering high-bay aisle';
+      r.taskVi = r.mode === 'toCharger' ? 'Di chuyển ra trụ sạc nhanh ACR' : 'Quay lại lối đi kệ cao';
+      r.phaseLabel = r.mode === 'toCharger' ? 'Heading to 48V mast' : 'Returning to aisle';
+      r.phaseLabelVi = r.mode === 'toCharger' ? 'Đi sạc nhanh' : 'Về tuyến kệ';
+      if (k >= 1) {
+        r.mode = r.mode === 'toCharger' ? 'charging' : 'route';
+      }
+      return;
+    }
+
+    if (r.mode === 'charging') {
+      r.battery = Math.min(100, r.battery + 9 * dt);
+      r.task = 'Fast-charging at upright contact mast';
+      r.taskVi = 'Sạc nhanh tại trụ tiếp điện đứng';
+      r.phaseLabel = 'Charging · 48V DC';
+      r.phaseLabelVi = 'Đang sạc nhanh 48V';
+      if (r.battery >= 96) {
+        r.mode = 'toRoute';
+        r.from.copy(r.pos);
+        r.to.set(aisle.transferX, 0, aisle.z);
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.6);
+        r.divertT = 0;
+      }
+      return;
+    }
+
+    r.battery = Math.max(10, r.battery - 0.11 * dt);
+
+    switch (r.acrPhase) {
+      case 'toBay': {
+        const dx = r.targetX - r.pos.x;
+        const step = spd * dt;
+        r.heading = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        if (Math.abs(dx) <= step) {
+          r.pos.x = r.targetX;
+          r.acrPhase = 'lifting';
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        r.task = `Moving to Rack ${activeRow} · Level ${r.targetLevel + 1}`;
+        r.taskVi = `Di chuyển tới Kệ ${activeRow} · Tầng ${r.targetLevel + 1}`;
+        r.phaseLabel = `Cruising (${r.carriedTotes}/${r.maxTotes} totes)`;
+        r.phaseLabelVi = `Di chuyển (${r.carriedTotes}/${r.maxTotes} thùng)`;
+        break;
+      }
+      case 'lifting': {
+        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        const targetY = LEVELS[r.targetLevel];
+        const dy = targetY - r.liftY;
+        const liftSpd = 2.8 * boost * dt;
+        if (Math.abs(dy) <= liftSpd) {
+          r.liftY = targetY;
+          r.acrPhase = 'extending';
+          r.phaseTimer = 0;
+        } else {
+          r.liftY += Math.sign(dy) * liftSpd;
+        }
+        r.task = `Elevating mast at Rack ${activeRow} · L${r.targetLevel + 1}`;
+        r.taskVi = `Nâng cụm gắp tại Kệ ${activeRow} · Tầng ${r.targetLevel + 1}`;
+        r.phaseLabel = `Lifting carriage → ${targetY.toFixed(1)} m`;
+        r.phaseLabelVi = `Nâng cụm gắp → ${targetY.toFixed(1)} m`;
+        break;
+      }
+      case 'extending': {
+        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        r.phaseTimer += dt * boost;
+        const k = Math.min(1, r.phaseTimer / 0.55);
+        r.forkExtend = k * r.forkSide;
+        r.task = `Extending 2-stage fork into Rack ${activeRow} · L${r.targetLevel + 1}`;
+        r.taskVi = `Vươn càng 2 cấp vào Kệ ${activeRow} · Tầng ${r.targetLevel + 1}`;
+        r.phaseLabel = '2-stage fork extending';
+        r.phaseLabelVi = 'Vươn càng telescopic';
+        if (k >= 1) {
+          r.carriageHasTote = true;
+          r.acrPhase = 'retracting';
+          r.phaseTimer = 0;
+        }
+        break;
+      }
+      case 'retracting': {
+        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        r.phaseTimer += dt * boost;
+        const k = Math.min(1, r.phaseTimer / 0.55);
+        r.forkExtend = (1 - k) * r.forkSide;
+        r.task = `Retracting tote from Rack ${activeRow} · L${r.targetLevel + 1}`;
+        r.taskVi = `Kéo thùng từ Kệ ${activeRow} · Tầng ${r.targetLevel + 1} về trụ`;
+        r.phaseLabel = 'Retracting tote onto mast';
+        r.phaseLabelVi = 'Thu càng kéo thùng về trụ';
+        if (k >= 1) {
+          r.forkExtend = 0;
+          r.acrPhase = 'lowering';
+        }
+        break;
+      }
+      case 'lowering': {
+        const slotIdx = Math.min(r.maxTotes - 1, r.carriedTotes);
+        const trayY = 0.85 + slotIdx * 0.66;
+        const dy = trayY - r.liftY;
+        const liftSpd = 3.0 * boost * dt;
+        r.task = `Stowing tote into onboard buffer tray #${slotIdx + 1}`;
+        r.taskVi = `Xếp thùng vào khay đệm trên thân #${slotIdx + 1}`;
+        r.phaseLabel = `Stowing into tray #${slotIdx + 1}`;
+        r.phaseLabelVi = `Xếp vào khay #${slotIdx + 1}`;
+        if (Math.abs(dy) <= liftSpd) {
+          r.liftY = trayY;
+          r.carriageHasTote = false;
+          r.carriedTotes = Math.min(r.maxTotes, r.carriedTotes + 1);
+          state.totalPicks++;
+          state.pickHistorySec.push(state.simClockSec);
+          if (r.carriedTotes >= 4) {
+            r.targetX = aisle.transferX;
+            r.acrPhase = 'toTransfer';
+          } else {
+            advanceNextAcrPickTarget(r);
+          }
+        } else {
+          r.liftY += Math.sign(dy) * liftSpd;
+        }
+        break;
+      }
+      case 'toTransfer': {
+        const dx = aisle.transferX - r.pos.x;
+        const step = spd * dt;
+        r.heading = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        r.liftY += (1.05 - r.liftY) * Math.min(1, dt * 4);
+        r.task = `Delivering ${r.carriedTotes}-tote batch to HaiPort Buffer`;
+        r.taskVi = `Chuyển lô ${r.carriedTotes} thùng ra Tháp HaiPort`;
+        r.phaseLabel = 'Batch transit to buffer';
+        r.phaseLabelVi = 'Vận chuyển lô thùng ra đệm';
+        if (Math.abs(dx) <= step) {
+          r.pos.x = aisle.transferX;
+          r.acrPhase = 'unloading';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        break;
+      }
+      case 'unloading': {
+        r.phaseTimer += dt * boost;
+        r.task = 'Simultaneous multi-tote handoff at transfer buffer';
+        r.taskVi = 'Bàn giao đồng thời đa thùng sang tháp đệm';
+        r.phaseLabel = 'Multi-tote auto handoff';
+        r.phaseLabelVi = 'Đang xả lô thùng tự động';
+        if (r.phaseTimer > 0.7 && r.carriedTotes > 1) {
+          r.carriedTotes = 1;
+        }
+        if (r.phaseTimer >= 1.35) {
+          r.carriedTotes = 0;
+          state.completedOrders++;
+          if (state.activeOrders > 14) state.activeOrders--;
+          // Always reset phase & select next bay target BEFORE checking charger diversion
+          // so returning from charger never re-runs completed unloading!
+          advanceNextAcrPickTarget(r);
+          if (r.battery < 24) {
+            const ch = ACR_CHARGERS[r.chargerIndex];
+            r.mode = 'toCharger';
+            r.from.copy(r.pos);
+            r.to.set(ch.x, 0, ch.z);
+            r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.6);
+            r.divertT = 0;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  function tickAmr(r: RobotState, dt: number, boost: number): void {
+    const curve = curves.get(r.loopId)!;
+    const len = lengths.get(r.loopId)!;
+    const isWest = r.loopId === 'loop-a';
+
+    if (r.mode === 'route') {
+      r.u = (r.u + (r.speed * boost * dt) / len) % 1;
+      const p = curve.getPointAt(r.u);
+      const tan = curve.getTangentAt(r.u);
+      r.pos.copy(p);
+      r.heading = Math.atan2(tan.x, tan.z);
+      r.carriedTotes = r.u < 0.56 ? 1 : 0;
+      r.liftY = r.carriedTotes ? 0.27 : 0.23;
+      r.phaseLabel = r.carriedTotes ? 'Loaded · Deck raised' : 'Under-rack return leg';
+      r.phaseLabelVi = r.carriedTotes ? 'Đang chở thùng · Nâng mâm' : 'Chui gầm kệ quay về';
+      r.task = r.carriedTotes
+        ? isWest
+          ? 'Delivering tote to U-Shaped Picking'
+          : 'Delivering tote to Outbound Loop'
+        : isWest
+          ? 'Under-rack return to Block A buffer'
+          : 'Under-rack return to Block B buffer';
+      r.taskVi = r.carriedTotes
+        ? isWest
+          ? 'Giao thùng tới Trạm chọn chữ U'
+          : 'Giao thùng tới Băng chuyền Xuất'
+        : isWest
+          ? 'Xuyên gầm Kệ A về điểm nhận thùng'
+          : 'Xuyên gầm Kệ B về điểm nhận thùng';
+      r.battery = Math.max(0, r.battery - 0.14 * dt);
+      // Only divert to charger after completing tote drop-off (carriedTotes === 0)
+      if (r.battery < 25 && r.carriedTotes === 0) {
+        r.mode = 'toCharger';
+        r.resumeU = r.u;
+        r.from.copy(r.pos);
+        const ch = CHARGERS[r.chargerIndex];
+        r.to.set(ch.x, 0, ch.z);
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.5);
+        r.divertT = 0;
+      }
+    } else if (r.mode === 'toCharger' || r.mode === 'toRoute') {
+      r.divertT += dt * boost;
+      const k = Math.min(1, r.divertT / r.divertDur);
+      r.pos.lerpVectors(r.from, r.to, k);
+      const dir = new THREE.Vector3().subVectors(r.to, r.from);
+      if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
+      r.task = r.mode === 'toCharger' ? 'Heading to inductive floor pad' : 'Rejoining under-rack shuttle loop';
+      r.taskVi = r.mode === 'toCharger' ? 'Di chuyển tới đế sạc cảm ứng' : 'Nhập lại tuyến gầm kệ';
+      r.phaseLabel = r.mode === 'toCharger' ? 'Unloaded · To charger' : 'Returning to loop';
+      r.phaseLabelVi = r.mode === 'toCharger' ? 'Không tải · Đi sạc' : 'Quay lại tuyến';
+      if (k >= 1) {
+        if (r.mode === 'toCharger') {
+          r.mode = 'charging';
+        } else {
+          r.mode = 'route';
+          r.u = r.resumeU;
+        }
+      }
+    } else if (r.mode === 'charging') {
+      r.battery = Math.min(100, r.battery + 8.5 * dt);
+      r.task = 'Charging on inductive floor pad';
+      r.taskVi = 'Đang sạc trên đế cảm ứng';
+      r.phaseLabel = 'Inductive charging';
+      r.phaseLabelVi = 'Sạc cảm ứng tự động';
+      if (r.battery >= 95) {
+        r.mode = 'toRoute';
+        r.from.copy(r.pos);
+        r.to.copy(curve.getPointAt(r.resumeU));
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.5);
+        r.divertT = 0;
+      }
+    }
+  }
+
+  function tickForklift(r: RobotState, dt: number, boost: number): void {
+    const lane = FORKLIFT_LANES[r.laneIndex];
+    const spd = r.speed * boost;
+
+    switch (r.fltPhase) {
+      case 'toDock': {
+        const dx = lane.xDock - r.pos.x;
+        const step = spd * dt;
+        r.heading = Math.PI / 2;
+        r.liftY += (0.14 - r.liftY) * Math.min(1, dt * 4);
+        r.task = 'Approaching freight trailer bay';
+        r.taskVi = 'Tiến vào cửa container xuất nhập';
+        r.phaseLabel = 'Unloaded · Forks lowered';
+        r.phaseLabelVi = 'Không tải · Hạ càng';
+        if (Math.abs(dx) <= step) {
+          r.pos.x = lane.xDock;
+          r.fltPhase = 'pickingPallet';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        break;
+      }
+      case 'pickingPallet': {
+        r.phaseTimer += dt * boost;
+        const k = Math.min(1, r.phaseTimer / 1.1);
+        r.liftY = 0.14 + k * 0.85;
+        r.carriedTotes = k > 0.45 ? 1 : 0;
+        r.task = 'Lifting palletized cargo at dock door';
+        r.taskVi = 'Xúc nâng pallet hàng tại cửa Dock';
+        r.phaseLabel = 'Forks elevating pallet';
+        r.phaseLabelVi = 'Càng nâng pallet';
+        if (k >= 1) {
+          r.fltPhase = 'toStaging';
+        }
+        break;
+      }
+      case 'toStaging': {
+        const dx = lane.xStaging - r.pos.x;
+        const step = spd * dt;
+        r.heading = -Math.PI / 2;
+        r.liftY += (0.42 - r.liftY) * Math.min(1, dt * 3.5);
+        r.carriedTotes = 1;
+        r.task = 'Transporting pallet to staging lane';
+        r.taskVi = 'Chở pallet vào làn tập kết';
+        r.phaseLabel = 'Carrying 650 kg pallet';
+        r.phaseLabelVi = 'Đang chở pallet 650 kg';
+        if (Math.abs(dx) <= step) {
+          r.pos.x = lane.xStaging;
+          r.fltPhase = 'droppingPallet';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        break;
+      }
+      case 'droppingPallet': {
+        r.phaseTimer += dt * boost;
+        const k = Math.min(1, r.phaseTimer / 0.9);
+        r.liftY = 0.42 - k * 0.28;
+        if (k > 0.6) r.carriedTotes = 0;
+        r.task = 'Setting pallet onto staging floor';
+        r.taskVi = 'Hạ đặt pallet xuống bãi tập kết';
+        r.phaseLabel = 'Lowering forks';
+        r.phaseLabelVi = 'Hạ càng bàn giao pallet';
+        if (k >= 1) {
+          r.carriedTotes = 0;
+          r.fltPhase = 'toDock';
+        }
+        break;
+      }
     }
   }
 
   function tick(dt: number, now: number): void {
+    if (dt <= 0) return;
+    const clampedDt = Math.min(0.25, dt);
+    state.simClockSec += clampedDt;
+    const cutoff = state.simClockSec - 60;
+    while (state.pickHistorySec.length > 0 && state.pickHistorySec[0] < cutoff) {
+      state.pickHistorySec.shift();
+    }
+
+    const waveBoost = now < state.waveUntil ? 1.38 : 1.0;
     for (const r of robots) {
-      const curve = curves.get(r.loopId)!;
-      const len = lengths.get(r.loopId)!;
-      if (r.mode === 'route') {
-        r.u = (r.u + (r.speed * dt) / len) % 1;
-        const p = curve.getPointAt(r.u);
-        const tan = curve.getTangentAt(r.u);
-        r.pos.copy(p);
-        r.heading = Math.atan2(tan.x, tan.z);
-        r.battery = Math.max(0, r.battery - 0.012 * (dt * 10));
-        if (r.battery < 25) {
-          // Divert to the charger pad.
-          r.mode = 'toCharger';
-          r.resumeU = r.u;
-          r.from.copy(r.pos);
-          const ch = CHARGERS[r.chargerIndex];
-          r.to.set(ch.x, 0, ch.z);
-          r.divertDur = Math.max(1, r.from.distanceTo(r.to) / 1.2);
-          r.divertT = 0;
-        }
-      } else if (r.mode === 'toCharger' || r.mode === 'toRoute') {
-        r.divertT += dt;
-        const k = Math.min(1, r.divertT / r.divertDur);
-        r.pos.lerpVectors(r.from, r.to, k);
-        const dir = new THREE.Vector3().subVectors(r.to, r.from);
-        if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
-        if (k >= 1) {
-          if (r.mode === 'toCharger') {
-            r.mode = 'charging';
-          } else {
-            r.mode = 'route';
-            r.u = r.resumeU;
-          }
-        }
-      } else if (r.mode === 'charging') {
-        r.battery = Math.min(100, r.battery + 0.8 * (dt * 10));
-        if (r.battery >= 95) {
-          r.mode = 'toRoute';
-          r.from.copy(r.pos);
-          r.to.copy(curve.getPointAt(r.resumeU));
-          r.divertDur = Math.max(1, r.from.distanceTo(r.to) / 1.2);
-          r.divertT = 0;
-        }
-      }
-      r.task = pickTask(r, now);
+      if (r.kind === 'acr') tickAcr(r, clampedDt, waveBoost);
+      else if (r.kind === 'amr') tickAmr(r, clampedDt, waveBoost);
+      else tickForklift(r, clampedDt, waveBoost);
     }
   }
 
-  return { robots, curves, lengths, tick };
+  return state;
 }
 
 export const sim = createSim();
 
-/** Wall-clock (performance.now) when the sim module loaded — robot uptime base. */
 const simStartedAt = performance.now();
+/** Shared wall-clock cursor so fallback interval and R3F useFrame never double-count elapsed time. */
+let lastSimWallNow = performance.now();
+let lastFrameWallNow = 0;
 
-/** Seconds since the sim started (for the robot panel's uptime row). */
 export function getUptimeSeconds(): number {
   return (performance.now() - simStartedAt) / 1000;
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
-
-/** Start the 100 ms simulation tick (idempotent). */
-export function startSim(): void {
-  if (timer) return;
-  timer = setInterval(() => sim.tick(0.1, performance.now()), 100);
+function advanceSimWallClock(now: number, speedMultiplier: number, fromFrame: boolean): void {
+  const rawElapsedSec = Math.max(0, (now - lastSimWallNow) / 1000);
+  lastSimWallNow = now;
+  if (fromFrame) lastFrameWallNow = now;
+  if (speedMultiplier <= 0 || rawElapsedSec <= 0) return;
+  const dt = Math.min(0.25, rawElapsedSec);
+  sim.tick(dt * speedMultiplier, now);
 }
 
-/** Find a robot by id. */
+/** Advance simulation smoothly from R3F useFrame using the shared wall-clock delta. */
+export function stepSimFromFrame(_frameDt: number, speedMultiplier: number): void {
+  advanceSimWallClock(performance.now(), speedMultiplier, true);
+}
+
+let timer: ReturnType<typeof setInterval> | null = null;
+
+/** Fallback 100 ms simulation tick when WebGL rendering is throttled or slow (<7 FPS). */
+export function startSim(getSpeed?: () => number): void {
+  if (timer) return;
+  lastSimWallNow = performance.now();
+  timer = setInterval(() => {
+    const now = performance.now();
+    if (now - lastFrameWallNow < 140) return;
+    const mult = getSpeed ? getSpeed() : 1;
+    advanceSimWallClock(now, mult, false);
+  }, 100);
+}
+
 export function getRobot(id: string): RobotState | undefined {
   return sim.robots.find((r) => r.id === id);
+}
+
+/** Derive WES / ESS operational telemetry directly from live simulation state. */
+export function getWesMetrics(): WesMetrics {
+  const now = performance.now();
+  const waveActive = now < sim.waveUntil;
+  const waveRemainingSec = waveActive ? Math.ceil((sim.waveUntil - now) / 1000) : 0;
+  // Extrapolate hourly pick rate from actual tote picks recorded over the 60 s sliding window
+  const picksPerHour = Math.round(sim.pickHistorySec.length * 60);
+  const activeFleet = sim.robots.filter((r) => r.mode !== 'charging').length;
+  return {
+    picksPerHour,
+    activeOrders: sim.activeOrders,
+    completedOrders: sim.completedOrders,
+    totalPicks: sim.totalPicks,
+    storageDensityLabel: `${LEVELS.length}L · ${TOTAL_BAYS.toLocaleString()} bays`,
+    activeFleet,
+    totalFleet: sim.robots.length,
+    waveActive,
+    waveRemainingSec,
+  };
 }

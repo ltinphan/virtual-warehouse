@@ -17,13 +17,10 @@ export function App() {
   const requestPreset = useUI((s) => s.requestPreset);
 
   useEffect(() => {
-    startSim();
+    startSim(() => useUI.getState().simSpeed);
   }, []);
 
-  // Guided tour: fly to the current stop, then auto-advance every 6 s.
-  // The interval restarts on each stop change, so every stop gets a full 6 s
-  // (a manual Next/Previous press resets the timer). ?tourManual=1 skips
-  // the interval entirely (test hook for the slow headless page).
+  // Guided tour: fly to the current stop, then auto-advance every 6 s unless ?tourManual=1.
   useEffect(() => {
     if (!tourOn) return;
     requestPreset(TOUR_STOPS[tourIndex]);
@@ -34,11 +31,12 @@ export function App() {
     return () => clearInterval(timer);
   }, [tourOn, tourIndex, requestPreset, tourManual]);
 
-  // Esc closes the info panel and stops the tour.
+  // Esc closes the info panel, stops follow mode, and exits the tour.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       useUI.getState().select(null);
+      useUI.getState().setFollowRobot(null);
       useUI.getState().setTour(false);
     };
     window.addEventListener('keydown', onKey);
@@ -47,10 +45,6 @@ export function App() {
 
   return (
     <div className="vw-root">
-      {/* Stable portal layer for the 3D hotspot pills (see sim/portal.ts).
-          Rendered before the Canvas so its ref is attached before any
-          drei Html mounts — the pills land in this layer, not in the
-          canvas wrapper. */}
       <div
         ref={(el) => {
           pillPortal.current = el;
@@ -58,12 +52,12 @@ export function App() {
         className="vw-pill-layer"
       />
       <div className="vw-canvas" onPointerDown={() => setTour(false)}>
+        {/* Notice: no key={quality} so switching High/Med/Low updates dpr & shadows in-place without resetting the camera */}
         <Canvas
-          key={quality}
           shadows={quality === 'low' ? false : 'soft'}
           dpr={quality === 'high' ? [1, 2] : quality === 'medium' ? [1, 1.5] : [1, 1]}
-          camera={{ position: [40, 30, 48], fov: 45, near: 0.1, far: 500 }}
-          gl={{ antialias: quality !== 'low', powerPreference: 'high-performance' }}
+          camera={{ position: [48, 42, 56], fov: 45, near: 0.1, far: 550 }}
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
           onPointerMissed={() => useUI.getState().select(null)}
         >
           <WarehouseScene />
@@ -71,10 +65,10 @@ export function App() {
             makeDefault
             enableDamping
             dampingFactor={0.08}
-            minDistance={5}
-            maxDistance={130}
+            minDistance={4}
+            maxDistance={155}
             maxPolarAngle={Math.PI / 2 - 0.02}
-            target={[0, 0, -2]}
+            target={[-2, 1.5, -2]}
           />
         </Canvas>
       </div>

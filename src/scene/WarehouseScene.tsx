@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { HALL } from '../sim/layout';
+import { stepSimFromFrame } from '../sim/engine';
+import { ACR_AISLES, HALL } from '../sim/layout';
 import { useUI } from '../sim/store';
 import { Amrs } from './Amrs';
 import { CameraRig } from './CameraRig';
@@ -21,9 +22,8 @@ import {
 } from './textures';
 
 /**
- * Image-based lighting from a procedural room environment (PMREM) — no
- * downloaded HDR. Gives the PBR materials something to reflect so the
- * scene stops looking like flat shaded boxes.
+ * Image-based lighting from a procedural room environment (PMREM) + ACES Filmic
+ * tone mapping so beveled Blender PBR metals and plastics reflect realistic highlights.
  */
 function EnvironmentMap() {
   const gl = useThree((s) => s.gl);
@@ -34,13 +34,21 @@ function EnvironmentMap() {
     const pmrem = new THREE.PMREMGenerator(gl);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.58;
     return () => {
       scene.environment = null;
       envTex.dispose();
       pmrem.dispose();
     };
   }, [gl, scene]);
+  return null;
+}
+
+function SimStepper() {
+  const simSpeed = useUI((s) => s.simSpeed);
+  useFrame((_, dt) => {
+    stepSimFromFrame(dt, simSpeed);
+  });
   return null;
 }
 
@@ -51,28 +59,25 @@ function FloorMarkings() {
     () => new THREE.MeshStandardMaterial({ color: '#c9a227', roughness: 0.85 }),
     [],
   );
+  const cyanMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.75 }),
+    [],
+  );
   const walkMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#e3e3df', roughness: 0.85 }),
     [],
   );
-  // Yellow lane guide lines (run along x).
-  const lanes: Array<[number, number, number]> = [
-    [-12, -24.5, 68],
-    [-12, -3.5, 68],
-    [0, 10, 92],
-    [0, 28.5, 92],
-  ];
-  // Pedestrian walkway along the front: two white edge lines + zebra
-  // crossings in front of each workstation.
+
   const crosswalk = useMemo(() => {
     const geo = new THREE.BoxGeometry(0.55, 0.012, 1.9);
     const mat = new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.85 });
     const spots: Array<[number, number]> = [];
-    for (const cx of [-30, 0, 30]) {
-      for (let i = 0; i < 5; i++) spots.push([cx - 1.6 + i * 0.8, 29.6]);
+    for (const cx of [-34, -10, 16]) {
+      for (let i = 0; i < 5; i++) spots.push([cx - 1.6 + i * 0.8, 30.2]);
     }
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
     m.receiveShadow = true;
+    m.raycast = () => undefined;
     const dummy = new THREE.Object3D();
     spots.forEach(([x, z], i) => {
       dummy.position.set(x, 0.012, z);
@@ -83,6 +88,7 @@ function FloorMarkings() {
     m.computeBoundingSphere();
     return m;
   }, []);
+
   const zoneMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -105,30 +111,45 @@ function FloorMarkings() {
       }),
     [hatchTex],
   );
+
+  const highwayLines: Array<[number, number, number, number]> = [
+    [-8, -5.2, 78, Math.PI / 2],
+    [-8, 14.5, 78, Math.PI / 2],
+    [28.5, -4, 54, 0],
+  ];
+
   return (
     <group>
-      {lanes.map(([x, z, len], i) => (
-        <mesh key={i} position={[x, 0.012, z]} rotation={[0, Math.PI / 2, 0]} receiveShadow material={laneMat}>
+      {highwayLines.map(([x, z, len, angle], i) => (
+        <mesh key={i} position={[x, 0.012, z]} rotation={[0, angle, 0]} receiveShadow material={laneMat}>
           <boxGeometry args={[0.18, 0.012, len]} />
         </mesh>
       ))}
-      {/* walkway edge lines */}
-      {[28.6, 30.6].map((z) => (
-        <mesh key={z} position={[0, 0.012, z]} receiveShadow material={walkMat}>
-          <boxGeometry args={[92, 0.012, 0.14]} />
+      {ACR_AISLES.map((a) => {
+        const len = Math.abs(a.xMax - a.transferX) + 2;
+        const cx = (a.block === 'A' ? a.transferX + a.xMax : a.xMin + a.transferX) / 2;
+        return (
+          <mesh key={a.id} position={[cx, 0.013, a.z]} rotation={[0, Math.PI / 2, 0]} material={cyanMat}>
+            <boxGeometry args={[0.1, 0.012, len]} />
+          </mesh>
+        );
+      })}
+      {[29.2, 31.2].map((z) => (
+        <mesh key={z} position={[-6, 0.012, z]} receiveShadow material={walkMat}>
+          <boxGeometry args={[88, 0.012, 0.14]} />
         </mesh>
       ))}
       <primitive object={crosswalk} />
-      {/* staging zones on the open middle floor */}
-      <mesh position={[6, 0.015, 2]} rotation={[-Math.PI / 2, 0, 0]} material={zoneMat}>
-        <planeGeometry args={[14, 6]} />
+      {/* Dock pallet staging zones */}
+      <mesh position={[31.5, 0.015, -15]} rotation={[-Math.PI / 2, 0, 0]} material={zoneMat}>
+        <planeGeometry args={[5.2, 11]} />
       </mesh>
-      <mesh position={[24, 0.015, 2]} rotation={[-Math.PI / 2, 0, 0]} material={zoneMat}>
-        <planeGeometry args={[11, 6]} />
+      <mesh position={[31.5, 0.015, 5]} rotation={[-Math.PI / 2, 0, 0]} material={zoneMat}>
+        <planeGeometry args={[5.2, 11]} />
       </mesh>
-      {/* keep-clear hatch in front of the charging pads */}
-      <mesh position={[42.5, 0.015, 26]} rotation={[-Math.PI / 2, 0, 0]} material={hatchMat}>
-        <planeGeometry args={[3.4, 2.6]} />
+      {/* Keep-clear hatch in front of inductive charging pads */}
+      <mesh position={[41, 0.015, 28.5]} rotation={[-Math.PI / 2, 0, 0]} material={hatchMat}>
+        <planeGeometry args={[9.5, 2.8]} />
       </mesh>
     </group>
   );
@@ -164,64 +185,60 @@ export function WarehouseScene() {
 
   return (
     <>
+      <SimStepper />
       <color attach="background" args={['#9aa1a8']} />
-      <fog attach="fog" args={['#9aa1a8', 85, 230]} />
+      <fog attach="fog" args={['#9aa1a8', 95, 250]} />
       <EnvironmentMap />
-      {/* Key light: warm sun through the skylights, the only shadow caster. */}
+
       <directionalLight
-        position={[40, 55, 25]}
+        position={[42, 58, 26]}
         intensity={2.1}
         color="#fff1dc"
         castShadow={quality !== 'low'}
         shadow-mapSize={[shadowSize, shadowSize]}
-        shadow-camera-left={-60}
-        shadow-camera-right={60}
-        shadow-camera-top={60}
-        shadow-camera-bottom={-60}
+        shadow-camera-left={-66}
+        shadow-camera-right={66}
+        shadow-camera-top={66}
+        shadow-camera-bottom={-66}
         shadow-camera-near={1}
-        shadow-camera-far={180}
+        shadow-camera-far={190}
         shadow-bias={-0.0003}
         shadow-normalBias={0.03}
       />
-      {/* Soft sky bounce + warm floor bounce; no flat ambient wash. */}
-      <hemisphereLight args={['#b9c6d4', '#6f6257', 0.5]} />
-      {/* Pools of warm light over the dock and the rack blocks.
-          Skipped on Low: the tier is for phones/weak GPUs, and the
-          hemisphere + env map already carry the look there. */}
+      <hemisphereLight args={['#b9c6d4', '#6f6257', 0.52]} />
+
       {quality !== 'low' && (
         <>
           <spotLight
-            position={[38, 8.4, 0]}
+            position={[40, 10.0, 0]}
             target={dockTarget}
             angle={0.65}
             penumbra={0.7}
-            intensity={260}
-            distance={45}
+            intensity={280}
+            distance={50}
             decay={1.8}
             color="#ffe9c4"
           />
-          <primitive object={dockTarget} position={[47, 0, 0]} />
+          <primitive object={dockTarget} position={[49, 0, 0]} />
           <spotLight
-            position={[-12, 8.4, -14]}
+            position={[-11, 10.0, -16]}
             target={rackTarget}
-            angle={0.7}
+            angle={0.72}
             penumbra={0.7}
-            intensity={260}
-            distance={45}
+            intensity={280}
+            distance={50}
             decay={1.8}
             color="#ffe9c4"
           />
-          <primitive object={rackTarget} position={[-12, 0, -14]} />
+          <primitive object={rackTarget} position={[-11, 0, -16]} />
         </>
       )}
 
-      {/* floor */}
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={floorMat}>
         <planeGeometry args={[HALL.x * 2, HALL.z * 2]} />
       </mesh>
       <FloorMarkings />
 
-      {/* walls: north + west (south stays open so the camera can orbit in) */}
       <mesh position={[0, HALL.wallH / 2, -HALL.z]} receiveShadow material={wallMat}>
         <boxGeometry args={[HALL.x * 2, HALL.wallH, 0.4]} />
       </mesh>

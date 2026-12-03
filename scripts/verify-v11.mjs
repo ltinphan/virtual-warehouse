@@ -11,6 +11,7 @@
  * Run: node scripts/verify-v11.mjs   (builds first: npm run build)
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -49,12 +50,20 @@ const preview = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--stri
 
 try {
   await waitForServer(`${BASE}/`);
-  const executablePath =
-    process.env.CHROMIUM_PATH ||
-    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`;
+  const executablePath = [
+    process.env.CHROMIUM_PATH,
+    '/opt/ms-playwright/chromium-1255/chrome-linux64/chrome',
+    '/usr/bin/google-chrome',
+    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`,
+  ]
+    .filter(Boolean)
+    .find((p) => existsSync(p));
   const browser = await chromium.launch({
     executablePath,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+    args:
+      process.platform === 'linux'
+        ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
+        : [],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -108,12 +117,8 @@ try {
   }
 
   // --- 3. Rack geometry click opens the rack panel ---
-  // Project the TOP-LEFT corner of rack A1. From the lower v1.2 Overview
-  // camera ([40,30,48], was [46,42,54]) a ray to A1's mid-height now
-  // passes through A2's hit box first, so the check targets the top of
-  // A1 (y=6.5) — the ray clears A2/A3 and enters A1 through its top face.
   const pt = await page.evaluate(() =>
-    window.__vwProject ? window.__vwProject(-38, 6.5, -19.5) : null,
+    window.__vwProject ? window.__vwProject(-37, 9.2, -25.0) : null,
   );
   if (!pt) {
     check('rack geometry click opens rack panel', false, 'no __vwProject hook');
@@ -152,7 +157,7 @@ try {
   const pillsOn = await page.locator('.vw-pill:visible').count();
   check(
     'Label toggle hides/shows pills',
-    pillsBefore === 7 && pillsOff === 0 && pillsOn === 7,
+    pillsBefore === 9 && pillsOff === 0 && pillsOn === 9,
     `before=${pillsBefore} [${textsBefore.join(' | ')}] off=${pillsOff} on=${pillsOn}`,
   );
 
@@ -164,9 +169,7 @@ try {
   check('all 5 preset buttons click without error', errors.length === 0, errors.join(' | '));
   await page.screenshot({ path: join(__dirname, 'shot-v11-front.png') });
 
-  // --- 7. Guided tour, manual nav: auto-advance DISABLED via
-  // ?tourManual=1, so the slow headless clicks (which can take longer
-  // than the 6 s timer) can't race it. All assertions absolute.
+  // --- 7. Guided tour, manual nav: auto-advance DISABLED via ?tourManual=1 ---
   await page.goto(`${BASE}/?quality=low&tourManual=1`, {
     waitUntil: 'domcontentloaded',
   });
@@ -175,42 +178,39 @@ try {
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
   let tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour starts at stop 1/5', tour.includes('1 / 5'), tour);
+  check('tour starts at stop 1/6', tour.includes('1 / 6'), tour);
   await page.getByRole('button', { name: 'Next stop' }).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour Next goes to stop 2/5', tour.includes('2 / 5'), tour);
+  check('tour Next goes to stop 2/6', tour.includes('2 / 6'), tour);
   await page.screenshot({ path: join(__dirname, 'shot-v11-tour.png') });
   await page.getByRole('button', { name: 'Previous stop' }).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour Previous returns to stop 1/5', tour.includes('1 / 5'), tour);
+  check('tour Previous returns to stop 1/6', tour.includes('1 / 6'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(500);
   check('tour stops via Stop tour button', (await page.locator('.vw-tour').count()) === 0);
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
-  await page.locator('.vw-tour-dots button').nth(4).click();
+  await page.locator('.vw-tour-dots button').nth(5).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour dot jumps to stop 5/5', tour.includes('5 / 5'), tour);
+  check('tour dot jumps to stop 6/6', tour.includes('6 / 6'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(400);
 
-  // --- 7b. Guided tour, auto-advance: timer ON (plain ?quality=low).
-  // The wait is anchored at the Video Guide click, so the single fire
-  // at +6 s lands inside the 6.5 s wait and the next fire (+12 s) is
-  // still ahead when the title is read.
+  // --- 7b. Guided tour, auto-advance: timer ON (plain ?quality=low) ---
   await page.goto(`${BASE}/?quality=low`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour auto-advance starts at stop 1/5', tour.includes('1 / 5'), tour);
+  check('tour auto-advance starts at stop 1/6', tour.includes('1 / 6'), tour);
   await page.waitForTimeout(6500);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour auto-advances after 6 s', tour.includes('2 / 5'), tour);
+  check('tour auto-advances after 6 s', tour.includes('2 / 6'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(400);
 

@@ -1,7 +1,9 @@
 import { create } from 'zustand';
+import type { Lang } from './i18n';
 import { TOUR_STOPS, type CameraPreset } from './layout';
 
 export type Quality = 'high' | 'medium' | 'low';
+export type SimSpeed = 0 | 0.5 | 1 | 2;
 
 export type Selection = { type: 'robot' | 'rack' | 'station'; id: string } | null;
 
@@ -12,26 +14,30 @@ interface Stats {
 }
 
 interface UIState {
+  lang: Lang;
   quality: Quality;
+  simSpeed: SimSpeed;
   labelsOn: boolean;
+  minimapOpen: boolean;
   tourOn: boolean;
-  /** ?tourManual=1 disables the tour auto-advance (test hook — the
-      headless page is so slow a click can take longer than the 6 s
-      timer, so manual-nav checks run with the timer off) */
+  /** ?tourManual=1 disables the 6 s auto-advance timer for deterministic manual tour tests */
   tourManual: boolean;
-  /** index into TOUR_STOPS while the guided tour runs */
   tourIndex: number;
   selection: Selection;
-  /** camera preset request (nonce forces re-run for the same preset) */
+  followRobotId: string | null;
   preset: (CameraPreset & { nonce: number }) | null;
   stats: Stats;
+  setLang: (lang: Lang) => void;
   setQuality: (q: Quality) => void;
+  setSimSpeed: (speed: SimSpeed) => void;
   toggleLabels: () => void;
+  setMinimapOpen: (open: boolean) => void;
   setTour: (on: boolean) => void;
   tourNext: () => void;
   tourPrev: () => void;
   tourGoTo: (i: number) => void;
   select: (s: Selection) => void;
+  setFollowRobot: (id: string | null) => void;
   requestPreset: (p: CameraPreset) => void;
   setStats: (s: Stats) => void;
 }
@@ -39,10 +45,9 @@ interface UIState {
 export const useUI = create<UIState>()((set) => {
   const params = new URLSearchParams(location.search);
   const q = params.get('quality');
-  // ?select=AMR-01 (robot), ?select=rack:A1, ?select=station:WS1 — deep-link
-  // to an info panel.
-  const sel = params.get('select');
+  const langParam = params.get('lang');
   const tourManual = params.get('tourManual') === '1';
+  const sel = params.get('select');
   const selection: Selection = sel
     ? sel.startsWith('rack:')
       ? { type: 'rack', id: sel.slice(5) }
@@ -51,25 +56,46 @@ export const useUI = create<UIState>()((set) => {
         : { type: 'robot', id: sel }
     : null;
   return {
-    // ?quality=low|medium|high lets demos and automated checks pick a tier.
+    lang: langParam === 'vi' ? 'vi' : 'en',
     quality: q === 'low' ? 'low' : q === 'medium' ? 'medium' : 'high',
+    simSpeed: 1,
     labelsOn: true,
+    minimapOpen: true,
     tourOn: false,
     tourManual,
     tourIndex: 0,
     selection,
+    followRobotId: null,
     preset: null,
     stats: { fps: 0, calls: 0, triangles: 0 },
+    setLang: (lang) => set({ lang }),
     setQuality: (quality) => set({ quality }),
+    setSimSpeed: (simSpeed) => set({ simSpeed }),
     toggleLabels: () => set((s) => ({ labelsOn: !s.labelsOn })),
-    setTour: (tourOn) => set({ tourOn, tourIndex: 0 }),
+    setMinimapOpen: (minimapOpen) => set({ minimapOpen }),
+    setTour: (tourOn) =>
+      set((s) => ({ tourOn, tourIndex: 0, followRobotId: tourOn ? null : s.followRobotId })),
     tourNext: () =>
       set((s) => ({ tourIndex: (s.tourIndex + 1) % TOUR_STOPS.length })),
     tourPrev: () =>
       set((s) => ({ tourIndex: (s.tourIndex - 1 + TOUR_STOPS.length) % TOUR_STOPS.length })),
     tourGoTo: (tourIndex) => set({ tourIndex }),
-    select: (selection) => set({ selection }),
-    requestPreset: (p) => set((s) => ({ preset: { ...p, nonce: (s.preset?.nonce ?? 0) + 1 } })),
+    select: (selection) =>
+      set((s) => ({
+        selection,
+        followRobotId:
+          selection?.type === 'robot' && s.followRobotId
+            ? selection.id
+            : selection === null
+              ? null
+              : s.followRobotId,
+      })),
+    setFollowRobot: (followRobotId) => set({ followRobotId, tourOn: false }),
+    requestPreset: (p) =>
+      set((s) => ({
+        followRobotId: null,
+        preset: { ...p, nonce: (s.preset?.nonce ?? 0) + 1 },
+      })),
     setStats: (stats) => set({ stats }),
   };
 });
