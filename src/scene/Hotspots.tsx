@@ -11,7 +11,7 @@ import { useUI } from '../sim/store';
  * Pill that follows AMR-01 around the floor.
  *
  * NOTE: this used to live inside the Amr component, but drei Html nested
- * that deep never mounted its portal (the "Next AMR Fleet" pill was absent
+ * that deep never mounted its portal (the "AMR Fleet" pill was absent
  * from the DOM in every headless run, while the scene-level pills mounted
  * fine). Rendered at scene level here with a useFrame-driven anchor group
  * instead — same visible behaviour, working portal.
@@ -37,7 +37,7 @@ function FleetPill() {
             select({ type: 'robot', id: 'AMR-01' });
           }}
         >
-          Next AMR Fleet
+          AMR Fleet
         </div>
       </Html>
     </group>

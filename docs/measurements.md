@@ -53,6 +53,118 @@ integrated GPUs sustain at 60 FPS.
 
 ---
 
+# Measurements — Virtual Warehouse v1.2
+
+Measured 2026-12-03 on the same Muse VM, same headless Chromium 1243 +
+SwiftShader. `npm run build` green; `npm run verify:v11` green (18/18);
+`node scripts/shot-v12.mjs` screenshots in `scripts/shot-v12-*.png`.
+
+## What changed in v1.2
+
+**De-branded (owner feedback 2026-12-03: remove Next Robotics entirely):**
+header is now just "Virtual Warehouse", trailer sides are plain white with
+ribs (no text), robot panel says "AMR" / "AMR-500", station panel has no
+brand suffix, hotspot pill is "AMR Fleet", `index.html` title/meta,
+`package.json` description, README and docs neutralised. No replacement
+brand was invented. A repo-wide grep for `Next|NEXT|Robotics` now only
+matches the generic "Next stop" tour button, `tourNext`, and the HAI
+clean-room attribution in the README.
+
+**Realism overhaul (owner feedback: the demo "nhìn không thật gì cả"):**
+- Lighting: ACES tone mapping (exposure 1.05), PMREM `RoomEnvironment`
+  image-based lighting (`scene.environmentIntensity` 0.55), warm key
+  directional (2.1, PCFSoft shadows, tuned bias/normalBias), hemisphere
+  0.5, two warm spotlights over dock/racks (High/Medium only — skipped on
+  Low for weak GPUs), subtle fog (85–230). The flat ambient wash is gone.
+- Procedural canvas textures (`src/scene/textures.ts`, no external assets):
+  concrete floor (speckle, stains, tyre scuffs, expansion joints),
+  wall panels with seams + floor grime, numbered sectional dock doors
+  (number high on the door so it shows above a backed-in trailer),
+  ribbed trailer sides, trailer rear doors with hinges/handles and a
+  red/white conspicuity strip, cardboard with tape.
+- Geometry: steel columns + open roof trusses + rows of emissive ceiling
+  light panels (`src/scene/Structure.tsx`, all instanced); totes in a muted
+  palette with darker lids (merged body+lid geometry, one InstancedMesh)
+  and safety-yellow rack end protectors; numbered dock doors with rubber
+  bumpers and leveler plates; trucks with cab + hood, tilted glossy
+  windshield, side windows, grille, bumper, emissive headlights, mirrors,
+  chassis rail, landing gear, hubcapped wheels; shrink-wrapped pallet
+  stacks; floor markings extended (walkway edge lines, zebra crossings,
+  dashed staging zones, keep-clear hatch at the chargers); AMRs with
+  front bumper, safety-yellow stripe, lidar mast + spinning turret with
+  emissive ring, pulsing amber beacon.
+- Composition: lower, more eye-level default camera (Overview [40,30,48],
+  was [46,42,54]) and lower tour stops / Front preset.
+- Tour timer: no change needed — the App effect already restarts the 6 s
+  interval on every stop change, so a manual Next already gets a full 6 s.
+
+## Bundle — v1.1 vs v1.2
+
+| Chunk | v1.1 | v1.2 |
+|---|---|---|
+| App code (`index-*.js`) | 30.1 kB, 9.6 kB gzip | 43.6 kB, 13.0 kB gzip |
+| `vendor-three-*.js` | 756.7 kB, 191.3 kB gzip | 762.9 kB, 193.0 kB gzip |
+| `vendor-r3f-*.js` | 402.2 kB, 126.2 kB gzip | 402.2 kB, 126.2 kB gzip |
+| Runtime + CSS | runtime 0.8 kB, CSS 4.9 kB | runtime 0.8 kB, CSS 5.0 kB |
+| **Total JS** | **~1,190 kB / ~327.6 kB gzip** | **~1,209 kB / ~332.2 kB gzip** |
+
++~19 kB total (+13.5 kB app code: textures/structure/dock detail;
++6 kB three: RoomEnvironment + BufferGeometryUtils).
+
+## Headless (SwiftShader) — NOT representative of real GPUs
+
+| Quality | Viewport | First frame | FPS (avg/min/max) | Draw calls | Triangles | Console errors |
+|---|---|---|---|---|---|---|
+| High | 1280×800 | 606 ms | 1 / 1 / 3 | 528 | ~52.9k | 0 |
+| Low | 800×500 | 526 ms | 4 / 3 / 4 | 258 | ~21.9k | 0 |
+
+v1.1 for comparison: High 2 FPS / 393 calls / ~36.1k tris; Low 10 FPS /
+219 calls / ~15.5k tris. Headless FPS dropped (2→1 High, 10→3–4 Low):
+SwiftShader is fill-rate bound and the new per-fragment work (IBL env-map
+sampling on every material, canvas textures, 2 spotlights on High/Medium)
+costs software rasterizer time — the same scene got heavier per pixel, not
+per draw call. Draw calls (+135 High, +39 Low) and triangles (+17k High,
++6k Low) are the hardware-independent numbers, and 53k triangles / ~530
+calls is still comfortably inside what integrated GPUs sustain at 60 FPS —
+**but 60 FPS on real hardware is still NOT verified**; the in-app FPS chip
+shows the live number on real hardware.
+
+## Click verification — 18/18
+
+`npm run verify:v11` green after the v1.2 changes. Two test updates were
+needed (product behaviour was correct in both cases):
+- Rack geometry click now targets the TOP of rack A1
+  (`__vwProject(-38, 6.5, -19.5)`): from the lower v1.2 Overview camera a
+  ray to A1's mid-height passes through A2's hit box first, so the old
+  point opened A2's panel. The raycast itself is correct (nearest rack
+  wins).
+- Tour checks split into two phases: manual nav (Next/Previous/dots/stop)
+  runs with the auto-advance disabled via a new `?tourManual=1` URL param
+  (test hook in `src/sim/store.ts` / `src/App.tsx` — the 6 s interval is
+  simply not created), because a single Playwright click on this 1–4 FPS
+  headless page can take longer than the 6 s timer, so the timer fired
+  between the click and the read (first run: 13/17, then 15/17, then
+  14/17 — all failures were the timer, never the nav). Auto-advance is
+  verified separately on a plain load (starts 1/5, +6.5 s → 2/5). The
+  check count went 17 → 18 (the auto-advance start is now its own check).
+  The product tour itself was never broken: the interval already
+  restarted on every stop change, so a manual Next already gets a full
+  6 s — confirmed by a timing diagnostic (`scripts/tour-diag.mjs`, deleted
+  after use).
+
+## Known limits
+
+- The v1.2 overview still shows the open truss grid from above (no solid
+  ceiling, by design — the Overview camera sits above the hall). From eye
+  level the trusses read as a real ceiling; from above they are thin
+  members and mostly see-through.
+- A backed-in truck hides the lower half of its dock door; the door number
+  is therefore stencilled high on the door so it shows above the trailer.
+- `npx playwright install chromium` still fails in this VM; all headless
+  work uses the Chromium 1243 already on disk.
+
+---
+
 # Measurements — Virtual Warehouse v1.1
 
 Measured 2026-12-02/03 on the same Muse VM, same headless Chromium 1243 +
@@ -155,7 +267,7 @@ portal cleanup. Fixes:
   mounts exactly once. Verified: 7/7 pills in all three verify runs.
 - Labels hide via CSS (`display: none`) instead of unmounting the Html
   portals — the `removeChild` error is gone (0 console errors in all runs).
-- The "Next AMR Fleet" pill moved out of the Amr component into
+- The "AMR Fleet" pill moved out of the Amr component into
   `Hotspots.tsx` as `FleetPill` (scene-level anchor group following
   AMR-01 via `useFrame`): nested that deep, its portal never mounted at
   all in v1 — the pill was absent from the DOM in every headless run

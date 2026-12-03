@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CHARGERS, CONVEYORS, STATIONS } from '../sim/layout';
 import { useUI } from '../sim/store';
+import { makeCardboardTexture } from './textures';
 
 /** Sample a closed polyline (x/z points) by arc length, 0..1. */
 function sampleLoop(points: Array<[number, number]>, u: number): { x: number; z: number; angle: number } {
@@ -35,6 +36,11 @@ function Station({ id, x, z }: { id: string; x: number; z: number }) {
   const screen = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#0b3d91', emissive: '#1d6ff2', emissiveIntensity: 0.7 }),
     [],
+  );
+  const cardboardTex = useMemo(() => makeCardboardTexture(), []);
+  const cardboard = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: cardboardTex, roughness: 0.85 }),
+    [cardboardTex],
   );
   const select = useUI((s) => s.select);
   return (
@@ -82,13 +88,11 @@ function Station({ id, x, z }: { id: string; x: number; z: number }) {
         <planeGeometry args={[0.62, 0.37]} />
       </mesh>
       {/* parcels on the bench */}
-      <mesh position={[-0.6, 1.2, 0.1]} castShadow>
+      <mesh position={[-0.6, 1.2, 0.1]} castShadow material={cardboard}>
         <boxGeometry args={[0.45, 0.35, 0.4]} />
-        <meshStandardMaterial color="#b07a3e" roughness={0.85} />
       </mesh>
-      <mesh position={[-0.1, 1.15, -0.15]} castShadow>
+      <mesh position={[-0.1, 1.15, -0.15]} castShadow material={cardboard}>
         <boxGeometry args={[0.35, 0.25, 0.3]} />
-        <meshStandardMaterial color="#c08a45" roughness={0.85} />
       </mesh>
       <group position={[0, -0.02, 0]}>
         <mesh position={[0, 0.02, 0]}>
@@ -109,6 +113,11 @@ function Conveyor({ points }: { points: Array<[number, number]> }) {
   const legMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.6, metalness: 0.4 }),
     [],
+  );
+  const cardboardTex = useMemo(() => makeCardboardTexture(), []);
+  const cardboard = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: cardboardTex, roughness: 0.85 }),
+    [cardboardTex],
   );
   const segments = useMemo(() => {
     const out: Array<{ x: number; z: number; len: number; angle: number }> = [];
@@ -149,9 +158,8 @@ function Conveyor({ points }: { points: Array<[number, number]> }) {
       ))}
       <group ref={parcels}>
         {[0, 1, 2, 3].map((i) => (
-          <mesh key={i} castShadow>
+          <mesh key={i} castShadow material={cardboard}>
             <boxGeometry args={[0.5, 0.35, 0.45]} />
-            <meshStandardMaterial color={i % 2 ? '#c08a45' : '#b07a3e'} roughness={0.85} />
           </mesh>
         ))}
       </group>

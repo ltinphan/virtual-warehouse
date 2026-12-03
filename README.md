@@ -1,4 +1,4 @@
-# Virtual Warehouse — Next Robotics
+# Virtual Warehouse
 
 Interactive 3D virtual warehouse with autonomous mobile robots, built with
 Vite + React 19 + TypeScript + React Three Fiber + three.js.
@@ -6,14 +6,18 @@ Vite + React 19 + TypeScript + React Three Fiber + three.js.
 Clean-room rebuild **inspired by the virtual-warehouse concept** (an
 interactive 3D warehouse you can orbit, with robots moving inside). No code,
 3D model, texture, text or logo was taken from HAI Robotics or any other
-vendor — all geometry is procedural, all branding is Next Robotics / FindW,
-and the robots are Next Robotics AMRs.
+vendor — all geometry is procedural and original, all textures are
+canvas-generated, and the robots are generic AMRs.
 
 ## What it shows
 
-- Bright warehouse hall: light-grey floor, white walls, soft shadows.
-- Two rack blocks (6 rows × 4 levels) with instanced tote boxes.
-- Loading dock with 5 white box trucks (Next Robotics livery) and pallets.
+- Warehouse hall with a stained concrete floor, wall panels, steel columns
+  and roof trusses, rows of emissive ceiling light panels, warm key light
+  with soft shadows, and a PMREM room environment for PBR reflections.
+- Two rack blocks (6 rows × 4 levels) with instanced totes in muted colours
+  with lids, painted-steel frames and safety-yellow end protectors.
+- Loading dock with 5 numbered sectional doors, bumpers and levelers, 5
+  white box trucks (plain trailers, no livery) and shrink-wrapped pallets.
 - Workstation row: Inbound / Outbound / Packing stations, a U-shaped
   conveyor and a loop conveyor with moving parcels, 2 charging pads.
 - 8 AMRs driving one-way loop routes (they never pass through each other),
@@ -66,8 +70,8 @@ localhost.
   one for all rack frames), procedural low-poly geometry (no downloaded
   models), capped pixel ratio, and quality tiers that cut shadows and tote
   count on weak GPUs.
-- Bundle is split with Rolldown `advancedChunks`: app code (~30 kB) separate
-  from `vendor-three` (~757 kB) and `vendor-r3f` (~402 kB), so app-only
+- Bundle is split with Rolldown `advancedChunks`: app code (~44 kB) separate
+  from `vendor-three` (~763 kB) and `vendor-r3f` (~402 kB), so app-only
   deploys don't invalidate the vendor chunks.
 - Hotspot pills render through drei Html into a fixed portal layer
   (`src/sim/portal.ts`, rendered by App before the Canvas) — drei Html's
@@ -87,4 +91,7 @@ localhost.
   CameraRig, StatsProbe, DebugProbe (screen-projection test hooks).
 - `src/ui/Hud.tsx` — top bar, view presets, side panel, tour bar, stats chip.
 - `scripts/measure.mjs` — headless FPS/draw-call measurement with Playwright.
-- `scripts/verify-v11.mjs` — headless click checks (17 checks, run 3×).
+- `scripts/verify-v11.mjs` — headless click checks (18 checks: panels,
+  labels, tour manual nav with `?tourManual=1`, tour auto-advance).
+- `scripts/shot-v12.mjs` — v1.2 screenshots (overview, dock close-up,
+  rack close-up via the `__vwFlyTo` test hook).

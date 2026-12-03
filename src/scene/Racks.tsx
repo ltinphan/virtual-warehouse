@@ -2,9 +2,11 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { LEVELS, RACK_HEIGHT, RACK_ROWS, slotFilled, type RackRow } from '../sim/layout';
 import { useUI } from '../sim/store';
+import { makeToteGeometry } from './textures';
 
 const TOTE_FILL: Record<string, number> = { high: 0.7, medium: 0.5, low: 0.32 };
-const TOTE_COLORS = ['#b07a3e', '#c08a45', '#9c6b32', '#c99a55', '#a8703a'];
+/** Muted warehouse palette — grey / blue-grey / taupe / muted amber / sage. */
+const TOTE_COLORS = ['#7d838c', '#5f7484', '#8a7f70', '#a67c3d', '#6e7f6a', '#9c8a6a', '#74808c'];
 
 function hash01(s: string): number {
   let h = 2166136261;
@@ -46,8 +48,14 @@ export function rackUnits(row: RackRow, fill: number): number {
 
 function useToteMesh(fill: number): THREE.InstancedMesh {
   const mesh = useMemo(() => {
-    const geo = new THREE.BoxGeometry(0.9, 0.55, 0.75);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05 });
+    // Body + darker lid, merged — one draw call for every tote in the hall.
+    const geo = makeToteGeometry();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.78,
+      metalness: 0.04,
+      envMapIntensity: 0.4,
+    });
     // Count filled slots first so the instance buffer is exact.
     let count = 0;
     for (const row of RACK_ROWS) {
@@ -71,7 +79,7 @@ function useToteMesh(fill: number): THREE.InstancedMesh {
           if (!slotFilled(row.id, l, s, fill)) continue;
           dummy.position.set(
             row.x - row.length / 2 + gap * (s + 0.5),
-            LEVELS[l] + 0.28,
+            LEVELS[l] + 0.02,
             row.z,
           );
           dummy.rotation.set(0, 0, 0);
@@ -96,7 +104,8 @@ function useToteMesh(fill: number): THREE.InstancedMesh {
 function useFrameMesh(): THREE.InstancedMesh {
   const mesh = useMemo(() => {
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.MeshStandardMaterial({ color: '#7d8a96', roughness: 0.6, metalness: 0.35 });
+    // Painted steel: blue-grey, semi-gloss, slight metalness.
+    const mat = new THREE.MeshStandardMaterial({ color: '#6b7f92', roughness: 0.5, metalness: 0.25 });
     const transforms: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
     for (const row of RACK_ROWS) {
       const bays = 10;
@@ -137,6 +146,34 @@ function useFrameMesh(): THREE.InstancedMesh {
   return mesh;
 }
 
+/** Safety-yellow end protectors at the base of every row end (one draw call). */
+function useEndProtectorMesh(): THREE.InstancedMesh {
+  return useMemo(() => {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: '#d9a514', roughness: 0.55, metalness: 0.2 });
+    const transforms: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
+    for (const row of RACK_ROWS) {
+      for (const dx of [-row.length / 2, row.length / 2]) {
+        transforms.push({ p: [row.x + dx, 0.3, row.z], s: [0.22, 0.6, 1.35] });
+      }
+    }
+    const m = new THREE.InstancedMesh(geo, mat, transforms.length);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    transforms.forEach((t, i) => {
+      dummy.position.set(...t.p);
+      dummy.scale.set(...t.s);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    return m;
+  }, []);
+}
+
 function RackHitBoxes() {
   const select = useUI((s) => s.select);
   return (
@@ -170,6 +207,7 @@ export function Racks() {
   const fill = TOTE_FILL[quality];
   const totes = useToteMesh(fill);
   const frames = useFrameMesh();
+  const protectors = useEndProtectorMesh();
   const group = useRef<THREE.Group>(null);
 
   useLayoutEffect(() => {
@@ -180,13 +218,17 @@ export function Racks() {
       frames.geometry.dispose();
       (frames.material as THREE.Material).dispose();
       frames.dispose();
+      protectors.geometry.dispose();
+      (protectors.material as THREE.Material).dispose();
+      protectors.dispose();
     };
-  }, [totes, frames]);
+  }, [totes, frames, protectors]);
 
   return (
     <group ref={group}>
       <primitive object={totes} />
       <primitive object={frames} />
+      <primitive object={protectors} />
       <RackHitBoxes />
     </group>
   );

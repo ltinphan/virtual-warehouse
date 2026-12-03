@@ -13,6 +13,7 @@ export function App() {
   const setTour = useUI((s) => s.setTour);
   const tourOn = useUI((s) => s.tourOn);
   const tourIndex = useUI((s) => s.tourIndex);
+  const tourManual = useUI((s) => s.tourManual);
   const requestPreset = useUI((s) => s.requestPreset);
 
   useEffect(() => {
@@ -20,15 +21,18 @@ export function App() {
   }, []);
 
   // Guided tour: fly to the current stop, then auto-advance every 6 s.
-  // The interval restarts on each stop change, so every stop gets a full 6 s.
+  // The interval restarts on each stop change, so every stop gets a full 6 s
+  // (a manual Next/Previous press resets the timer). ?tourManual=1 skips
+  // the interval entirely (test hook for the slow headless page).
   useEffect(() => {
     if (!tourOn) return;
     requestPreset(TOUR_STOPS[tourIndex]);
+    if (tourManual) return;
     const timer = setInterval(() => {
       useUI.getState().tourNext();
     }, 6000);
     return () => clearInterval(timer);
-  }, [tourOn, tourIndex, requestPreset]);
+  }, [tourOn, tourIndex, requestPreset, tourManual]);
 
   // Esc closes the info panel and stops the tour.
   useEffect(() => {
@@ -56,9 +60,9 @@ export function App() {
       <div className="vw-canvas" onPointerDown={() => setTour(false)}>
         <Canvas
           key={quality}
-          shadows={quality !== 'low'}
+          shadows={quality === 'low' ? false : 'soft'}
           dpr={quality === 'high' ? [1, 2] : quality === 'medium' ? [1, 1.5] : [1, 1]}
-          camera={{ position: [46, 42, 54], fov: 45, near: 0.1, far: 500 }}
+          camera={{ position: [40, 30, 48], fov: 45, near: 0.1, far: 500 }}
           gl={{ antialias: quality !== 'low', powerPreference: 'high-performance' }}
           onPointerMissed={() => useUI.getState().select(null)}
         >

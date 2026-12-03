@@ -57,14 +57,14 @@ function RobotPanel({ id }: { id: string }) {
           : 'Returning';
   const statusClass = snap.mode === 'charging' ? 'charge' : snap.mode === 'route' ? '' : 'warn';
   return (
-    <PanelShell title={`${snap.id} · Next AMR`} sub="Autonomous mobile robot — Next Robotics fleet" onClose={() => select(null)}>
+    <PanelShell title={`${snap.id} · AMR`} sub="Autonomous mobile robot" onClose={() => select(null)}>
       <dl>
         <dt>Status</dt>
         <dd>
           <span className={`vw-status ${statusClass}`}>{modeLabel}</span>
         </dd>
         <dt>Model</dt>
-        <dd>Next AMR-500 · 500 kg</dd>
+        <dd>AMR-500 · 500 kg</dd>
         <dt>Current task</dt>
         <dd>{snap.task}</dd>
         <dt>Battery</dt>
@@ -130,7 +130,7 @@ function StationPanel({ id }: { id: string }) {
   const queue = Math.max(0, station.queue + Math.round(2 * Math.sin(t / 9000 + 1)));
   const processed = Math.floor(station.rate * (getUptimeSeconds() / 60));
   return (
-    <PanelShell title={station.name} sub={`Process station · ${station.id} — Next Robotics workflow`} onClose={() => select(null)}>
+    <PanelShell title={station.name} sub={`Process station · ${station.id}`} onClose={() => select(null)}>
       <dl>
         <dt>Status</dt>
         <dd>
@@ -231,9 +231,7 @@ export function Hud() {
     <>
       <header className="vw-topbar">
         <div className="vw-brand">
-          <h1>
-            NEXT ROBOTICS <span>· Virtual Warehouse</span>
-          </h1>
+          <h1>Virtual Warehouse</h1>
           <p>Interactive 3D warehouse — 8 AMRs, 2 rack blocks, dock &amp; workstations</p>
         </div>
         <div className="vw-topright">

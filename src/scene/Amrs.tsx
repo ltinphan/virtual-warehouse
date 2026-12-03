@@ -14,6 +14,7 @@ const MODE_COLOR: Record<RobotMode, string> = {
 function Amr({ id }: { id: string }) {
   const group = useRef<THREE.Group>(null);
   const lidar = useRef<THREE.Mesh>(null);
+  const beacon = useRef<THREE.Mesh>(null);
   const light = useRef<THREE.Mesh>(null);
   const select = useUI((s) => s.select);
 
@@ -24,6 +25,11 @@ function Amr({ id }: { id: string }) {
     g.position.set(r.pos.x, 0, r.pos.z);
     g.rotation.y = r.heading;
     if (lidar.current) lidar.current.rotation.y = clock.elapsedTime * 2;
+    if (beacon.current) {
+      // Amber beacon pulses while the robot is moving.
+      const m = beacon.current.material as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = r.speed > 0.05 ? 1.2 + Math.sin(clock.elapsedTime * 6) * 0.9 : 0.4;
+    }
     if (light.current) {
       (light.current.material as THREE.MeshStandardMaterial).color.set(MODE_COLOR[r.mode]);
       (light.current.material as THREE.MeshStandardMaterial).emissive.set(MODE_COLOR[r.mode]);
@@ -58,15 +64,37 @@ function Amr({ id }: { id: string }) {
         <boxGeometry args={[0.95, 0.3, 1.3]} />
         <meshStandardMaterial color="#23272e" roughness={0.5} metalness={0.3} />
       </mesh>
+      {/* front bumper + safety-yellow stripe */}
+      <mesh position={[0, 0.22, 0.68]} castShadow>
+        <boxGeometry args={[0.9, 0.16, 0.08]} />
+        <meshStandardMaterial color="#15181d" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 0.33, 0.66]}>
+        <boxGeometry args={[0.9, 0.05, 0.02]} />
+        <meshStandardMaterial color="#d9a514" roughness={0.6} emissive="#d9a514" emissiveIntensity={0.25} />
+      </mesh>
       {/* top plate */}
       <mesh position={[0, 0.48, 0]} castShadow>
         <boxGeometry args={[0.8, 0.12, 1.1]} />
         <meshStandardMaterial color="#3a4048" roughness={0.5} metalness={0.3} />
       </mesh>
-      {/* lidar puck */}
-      <mesh ref={lidar} position={[0, 0.6, -0.2]} castShadow>
+      {/* lidar mast + spinning turret with emissive ring */}
+      <mesh position={[0, 0.62, -0.2]} castShadow>
+        <cylinderGeometry args={[0.03, 0.04, 0.14, 10]} />
+        <meshStandardMaterial color="#111827" roughness={0.5} metalness={0.5} />
+      </mesh>
+      <mesh ref={lidar} position={[0, 0.74, -0.2]} castShadow>
         <cylinderGeometry args={[0.09, 0.11, 0.12, 20]} />
         <meshStandardMaterial color="#111827" roughness={0.4} metalness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.72, -0.2]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.1, 0.012, 8, 24]} />
+        <meshStandardMaterial color="#0ea5e9" emissive="#0ea5e9" emissiveIntensity={1.4} />
+      </mesh>
+      {/* amber beacon on the rear */}
+      <mesh ref={beacon} position={[0, 0.6, 0.45]}>
+        <boxGeometry args={[0.1, 0.07, 0.07]} />
+        <meshStandardMaterial color="#d97706" emissive="#f59e0b" emissiveIntensity={1.2} />
       </mesh>
       {/* status light */}
       <mesh ref={light} position={[0, 0.56, 0.45]}>

@@ -15,6 +15,10 @@ interface UIState {
   quality: Quality;
   labelsOn: boolean;
   tourOn: boolean;
+  /** ?tourManual=1 disables the tour auto-advance (test hook — the
+      headless page is so slow a click can take longer than the 6 s
+      timer, so manual-nav checks run with the timer off) */
+  tourManual: boolean;
   /** index into TOUR_STOPS while the guided tour runs */
   tourIndex: number;
   selection: Selection;
@@ -38,6 +42,7 @@ export const useUI = create<UIState>()((set) => {
   // ?select=AMR-01 (robot), ?select=rack:A1, ?select=station:WS1 — deep-link
   // to an info panel.
   const sel = params.get('select');
+  const tourManual = params.get('tourManual') === '1';
   const selection: Selection = sel
     ? sel.startsWith('rack:')
       ? { type: 'rack', id: sel.slice(5) }
@@ -50,6 +55,7 @@ export const useUI = create<UIState>()((set) => {
     quality: q === 'low' ? 'low' : q === 'medium' ? 'medium' : 'high',
     labelsOn: true,
     tourOn: false,
+    tourManual,
     tourIndex: 0,
     selection,
     preset: null,
