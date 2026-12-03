@@ -17,7 +17,7 @@ export function App() {
   const requestPreset = useUI((s) => s.requestPreset);
 
   useEffect(() => {
-    startSim();
+    startSim(() => useUI.getState().simSpeed);
   }, []);
 
   // Guided tour: fly to the current stop, then auto-advance every 6 s.
@@ -34,11 +34,12 @@ export function App() {
     return () => clearInterval(timer);
   }, [tourOn, tourIndex, requestPreset, tourManual]);
 
-  // Esc closes the info panel and stops the tour.
+  // Esc closes the info panel, stops follow mode, and exits the tour.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       useUI.getState().select(null);
+      useUI.getState().setFollowRobot(null);
       useUI.getState().setTour(false);
     };
     window.addEventListener('keydown', onKey);
@@ -47,10 +48,7 @@ export function App() {
 
   return (
     <div className="vw-root">
-      {/* Stable portal layer for the 3D hotspot pills (see sim/portal.ts).
-          Rendered before the Canvas so its ref is attached before any
-          drei Html mounts — the pills land in this layer, not in the
-          canvas wrapper. */}
+      {/* Stable portal layer for 3D hotspot pills (rendered before Canvas). */}
       <div
         ref={(el) => {
           pillPortal.current = el;
@@ -58,11 +56,14 @@ export function App() {
         className="vw-pill-layer"
       />
       <div className="vw-canvas" onPointerDown={() => setTour(false)}>
+        {/* No key={quality} here on purpose: remounting the Canvas on a
+            quality change used to reset the camera to the overview (n4).
+            R3F applies dpr + shadows live; only antialias is fixed at
+            context creation, so Low keeps AA until reload — acceptable. */}
         <Canvas
-          key={quality}
           shadows={quality === 'low' ? false : 'soft'}
           dpr={quality === 'high' ? [1, 2] : quality === 'medium' ? [1, 1.5] : [1, 1]}
-          camera={{ position: [40, 30, 48], fov: 45, near: 0.1, far: 500 }}
+          camera={{ position: [40, 30, 48], fov: 45, near: 0.1, far: 550 }}
           gl={{ antialias: quality !== 'low', powerPreference: 'high-performance' }}
           onPointerMissed={() => useUI.getState().select(null)}
         >
@@ -71,10 +72,10 @@ export function App() {
             makeDefault
             enableDamping
             dampingFactor={0.08}
-            minDistance={5}
-            maxDistance={130}
+            minDistance={4}
+            maxDistance={150}
             maxPolarAngle={Math.PI / 2 - 0.02}
-            target={[0, 0, -2]}
+            target={[-2, 1, -2]}
           />
         </Canvas>
       </div>

@@ -50,11 +50,15 @@ const errors = [];
 let result;
 try {
   await waitForServer(URL);
-  // Use the Chromium already on disk (rev 1243) — `npx playwright install
-  // chromium` for v1255 fails to download in this VM.
-  const executablePath =
-    process.env.CHROMIUM_PATH ||
-    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`;
+  const { existsSync } = await import('node:fs');
+  const executablePath = [
+    process.env.CHROMIUM_PATH,
+    '/opt/ms-playwright/chromium-1255/chrome-linux64/chrome',
+    '/usr/bin/google-chrome',
+    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`,
+  ]
+    .filter(Boolean)
+    .find((p) => existsSync(p));
   const browser = await chromium.launch({
     executablePath,
     args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],

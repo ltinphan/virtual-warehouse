@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { DOCK_DOORS } from '../sim/layout';
+import { DOCK_DOORS, HALL } from '../sim/layout';
+import { useUI } from '../sim/store';
+import { SimReadyPalletJack } from './SimReadyModels';
 import {
   makeCardboardTexture,
   makeDockDoorTexture,
@@ -55,64 +57,67 @@ function Truck({ z }: { z: number }) {
   );
   // Box material order: +x, -x, +y, -y, +z, -z. Rear (-x) faces the hall.
   const trailerMats = [white, rear, white, dark, side, side];
+  // Hall grew in v2 (x=52 vs 50) — shift the whole truck east to stay backed
+  // into its door.
+  const xBase = HALL.x - 50;
   const wheels: Array<[number, number]> = [
-    [39.5, -1.0],
-    [39.5, 1.0],
-    [44.5, -1.0],
-    [44.5, 1.0],
-    [47.6, -1.0],
-    [47.6, 1.0],
+    [39.5 + xBase, -1.0],
+    [39.5 + xBase, 1.0],
+    [44.5 + xBase, -1.0],
+    [44.5 + xBase, 1.0],
+    [47.6 + xBase, -1.0],
+    [47.6 + xBase, 1.0],
   ];
   return (
     <group position={[0, 0, z]}>
       {/* trailer */}
-      <mesh position={[42, 2.0, 0]} castShadow receiveShadow material={trailerMats}>
+      <mesh position={[42 + xBase, 2.0, 0]} castShadow receiveShadow material={trailerMats}>
         <boxGeometry args={[8, 3.2, 2.6]} />
       </mesh>
       {/* chassis rail + landing gear */}
-      <mesh position={[42, 0.55, 0]} castShadow material={dark}>
+      <mesh position={[42 + xBase, 0.55, 0]} castShadow material={dark}>
         <boxGeometry args={[8.5, 0.25, 1.6]} />
       </mesh>
       {[-0.9, 0.9].map((dz) => (
         <group key={dz}>
-          <mesh position={[39.6, 0.5, dz]} castShadow material={steel}>
+          <mesh position={[39.6 + xBase, 0.5, dz]} castShadow material={steel}>
             <boxGeometry args={[0.12, 1.0, 0.12]} />
           </mesh>
-          <mesh position={[39.6, 0.04, dz]} material={dark}>
+          <mesh position={[39.6 + xBase, 0.04, dz]} material={dark}>
             <boxGeometry args={[0.35, 0.08, 0.3]} />
           </mesh>
         </group>
       ))}
       {/* cab: main box + hood */}
-      <mesh position={[47.4, 1.5, 0]} castShadow receiveShadow material={white}>
+      <mesh position={[47.4 + xBase, 1.5, 0]} castShadow receiveShadow material={white}>
         <boxGeometry args={[2.2, 2.6, 2.4]} />
       </mesh>
-      <mesh position={[48.9, 0.95, 0]} castShadow receiveShadow material={white}>
+      <mesh position={[48.9 + xBase, 0.95, 0]} castShadow receiveShadow material={white}>
         <boxGeometry args={[1.0, 1.1, 2.2]} />
       </mesh>
       {/* windshield (tilted, glossy) + side windows */}
-      <mesh position={[48.55, 2.05, 0]} rotation={[0, 0, -0.22]} castShadow material={glass}>
+      <mesh position={[48.55 + xBase, 2.05, 0]} rotation={[0, 0, -0.22]} castShadow material={glass}>
         <boxGeometry args={[0.08, 1.15, 2.1]} />
       </mesh>
       {[-1.21, 1.21].map((dz) => (
-        <mesh key={dz} position={[47.6, 2.1, dz]} material={glass}>
+        <mesh key={dz} position={[47.6 + xBase, 2.1, dz]} material={glass}>
           <boxGeometry args={[1.2, 0.7, 0.05]} />
         </mesh>
       ))}
       {/* grille, bumper, headlights, mirrors */}
-      <mesh position={[49.42, 0.9, 0]} castShadow material={dark}>
+      <mesh position={[49.42 + xBase, 0.9, 0]} castShadow material={dark}>
         <boxGeometry args={[0.1, 0.7, 1.8]} />
       </mesh>
-      <mesh position={[49.5, 0.42, 0]} castShadow material={steel}>
+      <mesh position={[49.5 + xBase, 0.42, 0]} castShadow material={steel}>
         <boxGeometry args={[0.18, 0.4, 2.3]} />
       </mesh>
       {[-0.8, 0.8].map((dz) => (
-        <mesh key={dz} position={[49.45, 1.15, dz]} material={headlight}>
+        <mesh key={dz} position={[49.45 + xBase, 1.15, dz]} material={headlight}>
           <boxGeometry args={[0.06, 0.18, 0.32]} />
         </mesh>
       ))}
       {[-1.3, 1.3].map((dz) => (
-        <mesh key={dz} position={[48.3, 2.25, dz]} castShadow material={dark}>
+        <mesh key={dz} position={[48.3 + xBase, 2.25, dz]} castShadow material={dark}>
           <boxGeometry args={[0.12, 0.3, 0.08]} />
         </mesh>
       ))}
@@ -192,8 +197,9 @@ function PalletStack({
   );
 }
 
-/** East wall with 5 numbered dock doors, 5 trucks, pallet stacks. */
+/** East wall with 5 numbered dock doors, 5 trucks, pallet staging lanes, SimReady pallet jacks. */
 export function Dock() {
+  const quality = useUI((s) => s.quality);
   const wallTex = useMemo(() => makeWallTexture(), []);
   const wallMat = useMemo(
     () =>
@@ -217,44 +223,85 @@ export function Dock() {
     () => new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.45, metalness: 0.5 }),
     [],
   );
-  // Wall segments between doors (doors are 4 wide, 5 high; wall is 9 high).
+  // Wall segments between doors (doors are 4 wide, 5 high; wall is HALL.wallH high).
   const segments: Array<[number, number, number, number]> = []; // [zCenter, length, yCenter, height]
-  const edges = [-32, -22, -18, -12, -8, -2, 2, 8, 12, 18, 22, 32];
+  const edges = [-HALL.z, -22, -18, -12, -8, -2, 2, 8, 12, 18, 22, HALL.z];
   for (let i = 0; i < edges.length; i += 2) {
     const z0 = edges[i];
     const z1 = edges[i + 1];
-    segments.push([(z0 + z1) / 2, z1 - z0, 4.5, 9]);
+    segments.push([(z0 + z1) / 2, z1 - z0, HALL.wallH / 2, HALL.wallH]);
   }
   return (
     <group>
       {segments.map(([zc, len, yc, h], i) => (
-        <mesh key={i} position={[50, yc, zc]} receiveShadow material={wallMat}>
+        <mesh key={i} position={[HALL.x, yc, zc]} receiveShadow material={wallMat}>
           <boxGeometry args={[0.4, h, len]} />
         </mesh>
       ))}
       {DOCK_DOORS.map((z, i) => (
         <group key={z}>
           {/* lintel above the door */}
-          <mesh position={[50, 7, z]} receiveShadow material={wallMat}>
-            <boxGeometry args={[0.4, 4, 4]} />
+          <mesh position={[HALL.x, 7.75, z]} receiveShadow material={wallMat}>
+            <boxGeometry args={[0.4, HALL.wallH - 5, 4]} />
           </mesh>
           {/* numbered sectional door */}
-          <mesh position={[49.7, 2.5, z]} material={doorMats[i]}>
+          <mesh position={[HALL.x - 0.3, 2.5, z]} material={doorMats[i]}>
             <boxGeometry args={[0.2, 5, 4]} />
           </mesh>
           {/* rubber bumpers flanking the door */}
           {[-2.25, 2.25].map((dz) => (
-            <mesh key={dz} position={[49.55, 0.55, z + dz]} castShadow material={bumperMat}>
+            <mesh key={dz} position={[HALL.x - 0.45, 0.55, z + dz]} castShadow material={bumperMat}>
               <boxGeometry args={[0.25, 1.1, 0.5]} />
             </mesh>
           ))}
           {/* dock leveler plate at the door base */}
-          <mesh position={[49.0, 0.1, z]} receiveShadow material={levelerMat}>
+          <mesh position={[HALL.x - 1.0, 0.1, z]} receiveShadow material={levelerMat}>
             <boxGeometry args={[1.0, 0.08, 3.4]} />
           </mesh>
           <Truck z={z} />
         </group>
       ))}
+
+      {/* Staging floor markings + pallet stacks (v2 lanes) */}
+      {[
+        [29.5, -18.5],
+        [29.5, -12.0],
+        [29.5, -5.0],
+        [29.5, 1.5],
+        [29.5, 8.5],
+      ].map(([px, pz], idx) => (
+        <group key={idx}>
+          <mesh position={[px, 0.015, pz]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.2, 1.8]} />
+            <meshStandardMaterial color="#eab308" roughness={0.85} />
+          </mesh>
+          <mesh position={[px, 0.02, pz]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[1.9, 1.5]} />
+            <meshStandardMaterial color="#dfe3e6" roughness={0.9} />
+          </mesh>
+          {idx % 2 === 0 && (
+            <PalletStack
+              x={px}
+              z={pz}
+              ry={0}
+              wrapped={idx === 2}
+              boxes={[
+                [0, 0.5, 1.0, 1.1],
+                [0, 1.4, 0.8, 1.0],
+              ]}
+            />
+          )}
+        </group>
+      ))}
+
+      {/* NVIDIA SimReady Low-Profile Pallet Jacks staged alongside dock buffer */}
+      <group position={[33.5, 0, -9.2]} rotation={[0, 0.45, 0]}>
+        <SimReadyPalletJack lowDetail={quality === 'low'} />
+      </group>
+      <group position={[33.8, 0, 11.2]} rotation={[0, -0.6, 0]}>
+        <SimReadyPalletJack lowDetail={quality === 'low'} />
+      </group>
+
       {/* pallet stacks near the dock + staging area */}
       <PalletStack
         x={36}

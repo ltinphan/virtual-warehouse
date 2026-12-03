@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { HALL } from '../sim/layout';
+import { stepSimFromFrame } from '../sim/engine';
+import { ACR_AISLES, HALL } from '../sim/layout';
 import { useUI } from '../sim/store';
 import { Amrs } from './Amrs';
 import { CameraRig } from './CameraRig';
@@ -44,6 +45,15 @@ function EnvironmentMap() {
   return null;
 }
 
+/** Advance the simulation from the render loop (frame-rate driven). */
+function SimStepper() {
+  const simSpeed = useUI((s) => s.simSpeed);
+  useFrame((_, dt) => {
+    stepSimFromFrame(dt, simSpeed);
+  });
+  return null;
+}
+
 function FloorMarkings() {
   const zoneTex = useMemo(() => makeZoneTexture(), []);
   const hatchTex = useMemo(() => makeHatchTexture(), []);
@@ -55,12 +65,28 @@ function FloorMarkings() {
     () => new THREE.MeshStandardMaterial({ color: '#e3e3df', roughness: 0.85 }),
     [],
   );
+  const highwayMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#d9a514', roughness: 0.8 }),
+    [],
+  );
+  const acrTrackMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.75 }),
+    [],
+  );
   // Yellow lane guide lines (run along x).
   const lanes: Array<[number, number, number]> = [
     [-12, -24.5, 68],
     [-12, -3.5, 68],
-    [0, 10, 92],
-    [0, 28.5, 92],
+    [0, 10, 100],
+    [0, 28.5, 100],
+  ];
+  // Main central shuttle highway boundaries + workstation front safety line
+  // + dock staging boundary (runs north-south along x = 27.5).
+  const highwayLines: Array<[number, number, number, number]> = [
+    [-8, -4.5, 76, Math.PI / 2],
+    [-8, 14.2, 76, Math.PI / 2],
+    [-6, 29.5, 86, Math.PI / 2],
+    [27.5, -4, 52, 0],
   ];
   // Pedestrian walkway along the front: two white edge lines + zebra
   // crossings in front of each workstation.
@@ -68,7 +94,7 @@ function FloorMarkings() {
     const geo = new THREE.BoxGeometry(0.55, 0.012, 1.9);
     const mat = new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.85 });
     const spots: Array<[number, number]> = [];
-    for (const cx of [-30, 0, 30]) {
+    for (const cx of [-34, -10, 16]) {
       for (let i = 0; i < 5; i++) spots.push([cx - 1.6 + i * 0.8, 29.6]);
     }
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
@@ -112,10 +138,25 @@ function FloorMarkings() {
           <boxGeometry args={[0.18, 0.012, len]} />
         </mesh>
       ))}
+      {highwayLines.map(([x, z, len, angle], i) => (
+        <mesh key={`h${i}`} position={[x, 0.015, z]} rotation={[0, angle, 0]} material={highwayMat}>
+          <boxGeometry args={[0.18, 0.01, len]} />
+        </mesh>
+      ))}
+      {/* Dedicated ACR narrow-aisle optical guidance tracks */}
+      {ACR_AISLES.map((a) => {
+        const len = Math.abs(a.xMax - a.transferX) + 2;
+        const cx = (a.block === 'A' ? a.transferX + a.xMax : a.xMin + a.transferX) / 2;
+        return (
+          <mesh key={a.id} position={[cx, 0.014, a.z]} rotation={[0, Math.PI / 2, 0]} material={acrTrackMat}>
+            <boxGeometry args={[0.1, 0.01, len]} />
+          </mesh>
+        );
+      })}
       {/* walkway edge lines */}
       {[28.6, 30.6].map((z) => (
         <mesh key={z} position={[0, 0.012, z]} receiveShadow material={walkMat}>
-          <boxGeometry args={[92, 0.012, 0.14]} />
+          <boxGeometry args={[100, 0.012, 0.14]} />
         </mesh>
       ))}
       <primitive object={crosswalk} />
@@ -126,9 +167,9 @@ function FloorMarkings() {
       <mesh position={[24, 0.015, 2]} rotation={[-Math.PI / 2, 0, 0]} material={zoneMat}>
         <planeGeometry args={[11, 6]} />
       </mesh>
-      {/* keep-clear hatch in front of the charging pads */}
-      <mesh position={[42.5, 0.015, 26]} rotation={[-Math.PI / 2, 0, 0]} material={hatchMat}>
-        <planeGeometry args={[3.4, 2.6]} />
+      {/* keep-clear hatch in front of the charging pads (CHG-1/CHG-2) */}
+      <mesh position={[41, 0.015, 28]} rotation={[-Math.PI / 2, 0, 0]} material={hatchMat}>
+        <planeGeometry args={[8, 2.6]} />
       </mesh>
     </group>
   );
@@ -164,6 +205,7 @@ export function WarehouseScene() {
 
   return (
     <>
+      <SimStepper />
       <color attach="background" args={['#9aa1a8']} />
       <fog attach="fog" args={['#9aa1a8', 85, 230]} />
       <EnvironmentMap />
@@ -174,12 +216,12 @@ export function WarehouseScene() {
         color="#fff1dc"
         castShadow={quality !== 'low'}
         shadow-mapSize={[shadowSize, shadowSize]}
-        shadow-camera-left={-60}
-        shadow-camera-right={60}
-        shadow-camera-top={60}
-        shadow-camera-bottom={-60}
+        shadow-camera-left={-64}
+        shadow-camera-right={64}
+        shadow-camera-top={64}
+        shadow-camera-bottom={-64}
         shadow-camera-near={1}
-        shadow-camera-far={180}
+        shadow-camera-far={190}
         shadow-bias={-0.0003}
         shadow-normalBias={0.03}
       />
