@@ -51,7 +51,7 @@ export function rackUnits(row: RackRow, fill: number): number {
 
 function useToteMesh(fill: number): THREE.InstancedMesh {
   return useMemo(() => {
-    // Merged tote body + shaded lid geometry from textures.ts (1 draw call for all ~1,100 totes!)
+    // Merged 600x400x300 mm tote body + shaded lid geometry from textures.ts (1 draw call for all ~1,100 totes)
     const geo = makeToteGeometry();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -79,15 +79,13 @@ function useToteMesh(fill: number): THREE.InstancedMesh {
       for (let l = 0; l < row.levels; l++) {
         for (let s = 0; s < row.slotsPerLevel; s++) {
           if (!slotFilled(row.id, l, s, fill)) continue;
-          const hVar = 0.80 + hash01(`${row.id}:${l}:${s}:h`) * 0.34;
-          const wVar = 0.85 + hash01(`${row.id}:${l}:${s}:w`) * 0.18;
           dummy.position.set(
             row.x - row.length / 2 + gap * (s + 0.5),
             LEVELS[l] + 0.05,
             row.z,
           );
           dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(wVar, hVar, 0.96);
+          dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           m.setMatrixAt(i, dummy.matrix);
           const palIdx = Math.floor(hash01(`${row.id}:${l}:${s}:c`) * CONTAINER_PALETTE.length);
@@ -111,26 +109,28 @@ function useFrameMesh(): THREE.InstancedMesh {
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.52, metalness: 0.45 });
     const transforms: Array<{ p: [number, number, number]; s: [number, number, number]; c: string }> = [];
 
+    // Exact 1.45 m double-deep frame depth (uprights centered at +-0.687 m, outer faces +-0.725 m — matches CAD!)
+    const halfDepth = 0.687;
     for (const row of RACK_ROWS) {
       const bays = 12;
       const bayLen = row.length / bays;
       // Uprights leave unobstructed 2.0 m bay spans below y=0.90 m so K50 AMRs pass underneath!
       for (let b = 0; b <= bays; b++) {
         const x = row.x - row.length / 2 + bayLen * b;
-        for (const dz of [-0.62, 0.62]) {
-          transforms.push({ p: [x, RACK_HEIGHT / 2, row.z + dz], s: [0.10, RACK_HEIGHT, 0.10], c: '#3f4d5b' });
+        for (const dz of [-halfDepth, halfDepth]) {
+          transforms.push({ p: [x, RACK_HEIGHT / 2, row.z + dz], s: [0.085, RACK_HEIGHT, 0.075], c: '#3f4d5b' });
         }
         // Horizontal front-to-back cross ties ONLY at shelf levels (y >= 0.90 m, keeping floor clear!)
         for (const y of LEVELS) {
-          transforms.push({ p: [x, y, row.z], s: [0.06, 0.06, 1.24], c: '#475569' });
+          transforms.push({ p: [x, y, row.z], s: [0.055, 0.045, 1.375], c: '#475569' });
         }
       }
-      // Stepped orange ASRS load beams at all 8 levels (0.90 m .. 8.60 m)
+      // Stepped orange ASRS load beams (front, middle, rear) at all 8 levels (0.90 m .. 8.60 m)
       for (const y of LEVELS) {
         for (let b = 0; b < bays; b++) {
           const x = row.x - row.length / 2 + bayLen * (b + 0.5);
-          for (const dz of [-0.62, 0.62]) {
-            transforms.push({ p: [x, y, row.z + dz], s: [bayLen, 0.10, 0.07], c: '#d96b16' });
+          for (const dz of [-halfDepth, 0, halfDepth]) {
+            transforms.push({ p: [x, y, row.z + dz], s: [bayLen, 0.085, 0.055], c: '#d96b16' });
           }
         }
       }
@@ -165,7 +165,7 @@ function useEndProtectorMesh(): THREE.InstancedMesh {
     const transforms: Array<{ p: [number, number, number]; s: [number, number, number] }> = [];
     for (const row of RACK_ROWS) {
       for (const dx of [-row.length / 2, row.length / 2]) {
-        transforms.push({ p: [row.x + dx, 0.32, row.z], s: [0.22, 0.64, 1.42] });
+        transforms.push({ p: [row.x + dx, 0.26, row.z], s: [0.16, 0.52, 1.50] });
       }
     }
     const m = new THREE.InstancedMesh(geo, mat, transforms.length);
@@ -186,28 +186,40 @@ function useEndProtectorMesh(): THREE.InstancedMesh {
   }, []);
 }
 
-/** Multi-tote vertical transfer buffer towers at the end of each ACR aisle. */
+/** Solid structural steel multi-tote vertical transfer buffer towers at the end of each ACR aisle. */
 function AcrTransferBuffers() {
+  const postOffsets: Array<[number, number]> = [
+    [-0.52, -0.62],
+    [0.52, -0.62],
+    [-0.52, 0.62],
+    [0.52, 0.62],
+  ];
   return (
     <group>
       {ACR_AISLES.map((aisle) => {
         const xBuf = aisle.block === 'A' ? aisle.transferX - 1.35 : aisle.transferX + 1.35;
         return (
           <group key={aisle.id} position={[xBuf, 0, aisle.z]}>
-            {/* Open steel lattice frame (wireframe represents structural open cage) */}
-            <mesh position={[0, 2.2, 0]} castShadow receiveShadow>
-              <boxGeometry args={[1.1, 4.4, 1.35]} />
-              <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.45} wireframe />
+            {/* Solid steel 4-corner upright posts + top header cap */}
+            {postOffsets.map(([px, pz], pIdx) => (
+              <mesh key={pIdx} position={[px, 2.2, pz]} castShadow receiveShadow>
+                <boxGeometry args={[0.07, 4.4, 0.07]} />
+                <meshStandardMaterial color="#1e293b" roughness={0.48} metalness={0.55} />
+              </mesh>
+            ))}
+            <mesh position={[0, 4.42, 0]} castShadow receiveShadow>
+              <boxGeometry args={[1.14, 0.08, 1.34]} />
+              <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.5} />
             </mesh>
             {[0.88, 1.68, 2.48, 3.28].map((y, idx) => (
               <group key={idx} position={[0, y, 0]}>
-                <mesh castShadow>
-                  <boxGeometry args={[1.05, 0.08, 1.25]} />
+                <mesh castShadow receiveShadow>
+                  <boxGeometry args={[1.04, 0.06, 1.24]} />
                   <meshStandardMaterial color="#0284c7" roughness={0.45} metalness={0.35} />
                 </mesh>
                 {idx < 2 && (
-                  <mesh position={[0, 0.22, 0]} castShadow>
-                    <boxGeometry args={[0.68, 0.34, 0.56]} />
+                  <mesh position={[0, 0.18, 0]} castShadow>
+                    <boxGeometry args={[0.60, 0.30, 0.40]} />
                     <meshStandardMaterial color={idx === 0 ? '#1d5bbf' : '#b48248'} roughness={0.6} />
                   </mesh>
                 )}

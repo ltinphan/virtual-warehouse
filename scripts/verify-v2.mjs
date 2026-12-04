@@ -8,7 +8,7 @@
  *    Follow Camera, 2D ESS Minimap, Peak Wave, EN/VI localization, and 6-stop Video Guide.
  */
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -93,10 +93,16 @@ try {
     .catch(() => {});
   await page.waitForTimeout(1000);
 
+  const brandRegex = /next robotics|findw|haiport|haipick|hai robotics/i;
   const bodyText = await page.locator('body').innerText();
   const docTitle = await page.title();
-  const hasForbiddenBrand = /next robotics|findw/i.test(`${docTitle}\n${bodyText}`);
-  check('zero Next Robotics / FindW branding in title & DOM', !hasForbiddenBrand, docTitle);
+  const layoutJsonText = readFileSync(join(appDir, 'src/sim/generated-layout.json'), 'utf8');
+  const hasForbiddenBrand = brandRegex.test(`${docTitle}\n${bodyText}\n${layoutJsonText}`);
+  check(
+    'zero vendor branding (Next Robotics / FindW / HaiPort / HaiPick / HAI) in DOM & layout JSON',
+    !hasForbiddenBrand,
+    docTitle,
+  );
 
   const assetStatus = await page.evaluate(() => ({
     kit: window.__vwBlenderKitLoaded || [],
@@ -110,8 +116,8 @@ try {
   );
   await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png') });
 
-  // Capture close-up high-detail ACR Racks & HaiPort Loader shots
-  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([-14, 12.0, 6], [-26, 4.8, -16.75]));
+  // Capture close-up high-detail ACR Racks & Multi-Tote Loader shots
+  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([-14, 12.0, 6], [-26, 4.8, -17.1]));
   await page.waitForTimeout(1800);
   await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png') });
 
@@ -137,6 +143,39 @@ try {
     '3-tier 12-unit fleet active (6 ACR + 4 Under-Rack AMR + 2 Forklift)',
     fleetCounts.total === 12 && fleetCounts.acr === 6 && fleetCounts.amr === 4 && fleetCounts.flt === 2,
     JSON.stringify(fleetCounts),
+  );
+
+  // Verify 2x substepped simulation clock preserves full scaled delta (>250 ms) & ACR fork reaches rack row
+  const physicsChecks = await page.evaluate(() => {
+    const s = window.__vwSim;
+    if (!s) return { okClock: false, clockDelta: 0, okReach: false, maxForkReachM: 0 };
+    const tBefore = s.simClockSec;
+    s.tick(0.42, performance.now()); // simulates 210 ms frame at 2x speed (> 250 ms old clamp)
+    const clockDelta = s.simClockSec - tBefore;
+    // Advance until at least one ACR hits full extension / early retraction and record max |forkExtend|
+    let maxForkReachM = 0;
+    for (let k = 0; k < 160; k++) {
+      s.tick(0.05, performance.now());
+      for (const r of s.robots) {
+        if (r.kind === 'acr') maxForkReachM = Math.max(maxForkReachM, Math.abs(r.forkExtend));
+      }
+    }
+    return {
+      okClock: Math.abs(clockDelta - 0.42) < 1e-4,
+      clockDelta: Number(clockDelta.toFixed(4)),
+      okReach: maxForkReachM >= 1.62 && maxForkReachM <= 1.85,
+      maxForkReachM: Number(maxForkReachM.toFixed(3)),
+    };
+  });
+  check(
+    'substepped sim.tick preserves full 2x scaled delta (>250 ms)',
+    physicsChecks.okClock,
+    `delta=${physicsChecks.clockDelta}s (expected 0.42s)`,
+  );
+  check(
+    'ACR 2-stage telescopic fork reaches 1.70 m narrow-aisle rack row center',
+    physicsChecks.okReach,
+    `maxForkReach=${physicsChecks.maxForkReachM}m`,
   );
 
   // Label pill click opens 8-level high-bay Rack A1 panel
@@ -176,10 +215,10 @@ try {
   await page.locator('#vw-follow-robot-btn').click();
   await closePanel();
 
-  await page.locator('.vw-bottombar').getByRole('button', { name: 'HaiPort Loader', exact: true }).click();
+  await page.locator('.vw-bottombar').getByRole('button', { name: 'Multi-Tote Loader', exact: true }).click();
   await page.waitForTimeout(600);
   heading = await panelHeading();
-  check('Zone "HaiPort Loader" opens Inbound Station', heading.includes('Inbound Station'), heading);
+  check('Zone "Multi-Tote Loader" opens Inbound Station', heading.includes('Inbound Station'), heading);
   await closePanel();
 
   await page.locator('.vw-bottombar').getByRole('button', { name: 'U-Pick', exact: true }).click();
@@ -224,13 +263,14 @@ try {
   const waveBtnText = await page.locator('#vw-peak-wave-btn').innerText();
   check('Peak Wave dispatch activates wave boost', waveBtnText.includes('Wave Active'), waveBtnText);
 
-  // Bilingual EN | VI switcher
+  // Bilingual EN | VI switcher (also re-check VI DOM for zero forbidden branding)
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.waitForTimeout(800);
   await page.locator('#vw-lang-vi').click();
   await page.waitForTimeout(350);
   const h1Vi = await page.locator('.vw-brand h1').innerText();
-  check('Language toggle VI translates header & UI', h1Vi.includes('Kho Tự Động 3D'), h1Vi);
+  const bodyVi = await page.locator('body').innerText();
+  check('Language toggle VI translates header & UI (zero vendor brand)', h1Vi.includes('Kho Tự Động 3D') && !brandRegex.test(bodyVi), h1Vi);
   await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png') });
   await page.locator('#vw-lang-en').click();
   await page.waitForTimeout(250);

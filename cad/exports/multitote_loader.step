@@ -1,7 +1,7 @@
 ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('Open CASCADE Model'),'2;1');
-FILE_NAME('HaiPort_MultiTote_Loader','2026-12-03T18:09:12',('Author'),(
+FILE_NAME('MultiTote_Vertical_Loader','2026-12-04T03:31:07',('Author'),(
     'Open CASCADE'),'Open CASCADE STEP processor 8.0','build123d',
   'Unknown');
 FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
@@ -15,8 +15,8 @@ DATA;
 #4 = PRODUCT_DEFINITION_SHAPE('','',#5);
 #5 = PRODUCT_DEFINITION('design','',#6,#9);
 #6 = PRODUCT_DEFINITION_FORMATION('','',#7);
-#7 = PRODUCT('HaiPort_MultiTote_Loader','HaiPort_MultiTote_Loader','',(
-    #8));
+#7 = PRODUCT('MultiTote_Vertical_Loader','MultiTote_Vertical_Loader','',
+  (#8));
 #8 = PRODUCT_CONTEXT('',#2,'mechanical');
 #9 = PRODUCT_DEFINITION_CONTEXT('part definition',#2,'design');
 #10 = SHAPE_REPRESENTATION('',(#11,#15,#19,#23,#27,#31,#35,#39,#43,#47,
@@ -50,15 +50,15 @@ DATA;
 #37 = DIRECTION('',(0.,0.,1.));
 #38 = DIRECTION('',(1.,0.,-0.));
 #39 = AXIS2_PLACEMENT_3D('',#40,#41,#42);
-#40 = CARTESIAN_POINT('',(0.,0.,1.58E+03));
+#40 = CARTESIAN_POINT('',(0.,0.,1.46E+03));
 #41 = DIRECTION('',(0.,0.,1.));
 #42 = DIRECTION('',(1.,0.,-0.));
 #43 = AXIS2_PLACEMENT_3D('',#44,#45,#46);
-#44 = CARTESIAN_POINT('',(0.,0.,2.26E+03));
+#44 = CARTESIAN_POINT('',(0.,0.,2.02E+03));
 #45 = DIRECTION('',(0.,0.,1.));
 #46 = DIRECTION('',(1.,0.,-0.));
 #47 = AXIS2_PLACEMENT_3D('',#48,#49,#50);
-#48 = CARTESIAN_POINT('',(0.,0.,2.94E+03));
+#48 = CARTESIAN_POINT('',(0.,0.,2.58E+03));
 #49 = DIRECTION('',(0.,0.,1.));
 #50 = DIRECTION('',(1.,0.,-0.));
 #51 = AXIS2_PLACEMENT_3D('',#52,#53,#54);

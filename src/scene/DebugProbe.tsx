@@ -10,12 +10,14 @@ declare global {
     __vwRobots?: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
     __vwFlyTo?: (pos: [number, number, number], target: [number, number, number]) => void;
     __vwCameraPos?: () => [number, number, number];
+    __vwSim?: typeof sim;
   }
 }
 
 export function DebugProbe() {
   const v = useRef(new THREE.Vector3());
   useFrame(({ camera, size }) => {
+    window.__vwSim = sim;
     window.__vwFlyTo = (pos, target) =>
       useUI.getState().requestPreset({ name: 'debug', pos, target });
     window.__vwCameraPos = () => [camera.position.x, camera.position.y, camera.position.z];
@@ -26,17 +28,19 @@ export function DebugProbe() {
         (-v.current.y * 0.5 + 0.5) * size.height,
       ];
     };
-    window.__vwRobots = sim.robots.map((r) => {
-      const targetY = r.kind === 'acr' ? 3.8 : r.kind === 'forklift' ? 1.15 : 0.65;
-      v.current.set(r.pos.x, targetY, r.pos.z).project(camera);
-      return {
-        id: r.id,
-        kind: r.kind,
-        x: (v.current.x * 0.5 + 0.5) * size.width,
-        y: (-v.current.y * 0.5 + 0.5) * size.height,
-        z: v.current.z,
-      };
-    });
+    window.__vwRobots = [...sim.robots]
+      .sort((a, b) => b.pos.z - a.pos.z)
+      .map((r) => {
+        const targetY = r.kind === 'acr' ? 8.8 : r.kind === 'forklift' ? 1.15 : 0.65;
+        v.current.set(r.pos.x, targetY, r.pos.z).project(camera);
+        return {
+          id: r.id,
+          kind: r.kind,
+          x: (v.current.x * 0.5 + 0.5) * size.width,
+          y: (-v.current.y * 0.5 + 0.5) * size.height,
+          z: v.current.z,
+        };
+      });
   });
   return null;
 }

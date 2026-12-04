@@ -1,3 +1,58 @@
+# Measurements — Virtual Warehouse v2 (1:1 CAD + Blender + SimReady Twin)
+
+Measured 2026-12-03/04 on the Ubuntu 24.04 devbox VM (no GPU) with headless
+Chromium 1255 + SwiftShader (`npm run measure`, `npm run verify:v2`).
+
+## Bundle & 3D Asset Payload
+
+| Artifact | Raw | Gzip / Compressed |
+|---|---|---|
+| App code (`dist/assets/index-*.js`) | 81.33 kB | 25.01 kB gzip |
+| `vendor-three-*.js` (Three.js + GLTF/KTX2/Meshopt) | 894.66 kB | 237.52 kB gzip |
+| `vendor-r3f-*.js` (R3F + drei + React 19 + Zustand) | 402.18 kB | 126.20 kB gzip |
+| CSS + Rolldown runtime | 10.62 kB | 2.88 kB gzip |
+| BasisU KTX2 transcoder (`basis_transcoder.{js,wasm}`) | 584.85 kB | ~265 kB gzip (loaded on demand for SimReady `.glb`) |
+| 7 Blender `.glb` kit modules (`public/models/kit/*.glb`) | 100.50 kB (`98.1 KiB`) | Meshopt + quantized |
+| 3 NVIDIA SimReady `.glb` models (`public/models/simready/*.glb`) | 1,242.70 kB (`1.21 MiB`) | Meshopt + KTX2 (skipped on `Low` tier) |
+
+## Headless (SwiftShader) — NOT representative of real GPUs
+
+| Quality | Viewport | First frame | FPS (avg/min/max) | Draw calls | Triangles | Console errors |
+|---|---|---|---|---|---|---|
+| High | 1280×800 | 1,051 ms | 2 / 1 / 4 | 1,107 | ~201.5k | 0 |
+| Low | 800×500 | 705 ms | 2 / 1 / 2 | 588 | ~88.1k | 0 |
+
+**Note on real-hardware FPS:** As in v1 / v1.1 / v1.2, all numbers above were
+captured under software rasterization (`SwiftShader`), which is CPU fill-rate
+bound on ACES + PMREM IBL shaders; **60 FPS on real laptop/mobile GPU hardware
+is NOT claimed from headless runs** and should be read directly from the live
+top-right FPS chip on target hardware. Hardware-independent budgets (~201.5k
+triangles / ~1,107 calls on High with all 7 beveled Blender kits + 3 SimReady
+models + 2048 shadow map; ~88.1k triangles / 588 calls on Low with shadows &
+SimReady high-poly meshes disabled) remain well within standard WebGL2 budgets,
+and time-to-first-frame (`705–1,051 ms`, set via `window.__vwFirstFrameMs` in
+`src/scene/StatsProbe.tsx`) stays comfortably below 2 s.
+
+## End-to-End Verification (`npm run verify:v2` — 21/21 PASS & `npm run verify:v11` — 18/18 PASS)
+
+- Zero forbidden vendor branding (`Next Robotics`, `FindW`, `HaiPort`,
+  `HaiPick`, `HAI Robotics`) across document title, EN & VI DOM, and
+  `src/sim/generated-layout.json`.
+- All 7 Blender `.glb` kits + 3 NVIDIA SimReady `.glb` models decode with 0
+  errors.
+- Substepped `sim.tick` (`50 ms` max substep) preserves 100% of `2×` scaled
+  simulation delta (`0.4200 s` for a `0.42 s` request).
+- ACR 2-stage telescopic fork reaches `1.70 m` (`|row.z - aisle.z|`) directly
+  into the `1.45 m` deep 8-level ASRS rack row.
+- Non-destructive `npm run pipeline:3d` (`tools/blender_export_sync.py`)
+  preserves `blender/virtual_warehouse_master.blend` byte-for-byte while
+  syncing edited `.glb` kits and live `SIM_MARKERS` to Web.
+- All 18 `v1.1` interaction regression checks (`npm run verify:v11`: label
+  pills, 3D robot & rack geometry raycasts, 5 camera presets, guided tour
+  manual & 6 s auto-advance, deep-links, `Esc` dismiss) pass with `0` errors.
+
+---
+
 # Measurements — Virtual Warehouse v1
 
 Measured 2026-12-02 on the Muse VM (4 shared vCPU, 8 GB RAM, no GPU) with

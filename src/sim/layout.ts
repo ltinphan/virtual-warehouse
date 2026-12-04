@@ -114,6 +114,13 @@ export interface ZonePreset extends CameraPreset {
   select?: { type: 'robot' | 'rack' | 'station'; id: string };
 }
 
+const rackA1 = RACK_ROWS.find((r) => r.id === 'A1') ?? RACK_ROWS[0];
+const rackB1 = RACK_ROWS.find((r) => r.id === 'B1') ?? RACK_ROWS[4] ?? RACK_ROWS[0];
+const midAisleZ = ACR_AISLES[1]?.z ?? -17.1;
+const ws1 = STATIONS.find((s) => s.id === 'WS1');
+const ws3 = STATIONS.find((s) => s.id === 'WS3');
+const ws2 = STATIONS.find((s) => s.id === 'WS2');
+
 export const ZONES: ZonePreset[] = [
   {
     id: 'zone-acr',
@@ -121,16 +128,16 @@ export const ZONES: ZonePreset[] = [
     labelEn: 'ACR Racks',
     labelVi: 'Kệ cao ACR',
     pos: [-14, 12.5, 6],
-    target: [-26, 5.0, -16.75],
+    target: [rackA1.x, 5.0, midAisleZ],
     select: { type: 'robot', id: 'ACR-02' },
   },
   {
     id: 'zone-loader',
     name: 'Loader',
-    labelEn: 'HaiPort Loader',
-    labelVi: 'Trạm HaiPort',
+    labelEn: 'Multi-Tote Loader',
+    labelVi: 'Trạm Nạp Đa Thùng',
     pos: [-23, 9.5, 34],
-    target: [-34, 2.4, 19],
+    target: [ws1?.x ?? -34, 2.4, ws1?.z ?? 19],
     select: { type: 'station', id: 'WS1' },
   },
   {
@@ -139,7 +146,7 @@ export const ZONES: ZonePreset[] = [
     labelEn: 'U-Pick',
     labelVi: 'Trạm Chữ U',
     pos: [-10, 9.5, 38],
-    target: [-10, 1.8, 22],
+    target: [ws3?.x ?? -10, 1.8, (ws3?.z ?? 24) - 2],
     select: { type: 'station', id: 'WS3' },
   },
   {
@@ -148,7 +155,7 @@ export const ZONES: ZonePreset[] = [
     labelEn: 'Outbound Arm',
     labelVi: 'Cánh tay Xuất',
     pos: [18, 9.5, 38],
-    target: [16, 1.8, 22],
+    target: [ws2?.x ?? 16, 1.8, (ws2?.z ?? 24) - 2],
     select: { type: 'station', id: 'WS2' },
   },
   {
@@ -173,14 +180,14 @@ export interface Hotspot {
 }
 
 export const HOTSPOTS: Hotspot[] = [
-  { id: 'hs-rack-a', label: 'Rack Block A', labelVi: 'Khối Kệ A · 8 tầng', pos: [-28, 10.6, -25.0], select: { type: 'rack', id: 'A1' } },
-  { id: 'hs-rack-b', label: 'Rack Block B', labelVi: 'Khối Kệ B · 8 tầng', pos: [6, 10.6, -25.0], select: { type: 'rack', id: 'B1' } },
-  { id: 'hs-ws1', label: 'Inbound Station', labelVi: 'Trạm Nạp HaiPort', pos: [-34, 5.4, 19], select: { type: 'station', id: 'WS1' } },
-  { id: 'hs-ws3', label: 'U-Shaped Picking', labelVi: 'Trạm Chọn Chữ U', pos: [-10, 4.2, 24], select: { type: 'station', id: 'WS3' } },
-  { id: 'hs-ws2', label: 'Outbound Station', labelVi: 'Trạm Xuất Loop & Arm', pos: [16, 4.2, 24], select: { type: 'station', id: 'WS2' } },
+  { id: 'hs-rack-a', label: 'Rack Block A', labelVi: 'Khối Kệ A · 8 tầng', pos: [rackA1.x - 2, RACK_HEIGHT + 1.0, rackA1.z], select: { type: 'rack', id: rackA1.id } },
+  { id: 'hs-rack-b', label: 'Rack Block B', labelVi: 'Khối Kệ B · 8 tầng', pos: [rackB1.x + 2, RACK_HEIGHT + 1.0, rackB1.z], select: { type: 'rack', id: rackB1.id } },
+  { id: 'hs-ws1', label: 'Inbound Station', labelVi: 'Trạm Nạp Đa Thùng', pos: [ws1?.x ?? -34, 5.4, ws1?.z ?? 19], select: { type: 'station', id: 'WS1' } },
+  { id: 'hs-ws3', label: 'U-Shaped Picking', labelVi: 'Trạm Chọn Chữ U', pos: [ws3?.x ?? -10, 4.2, ws3?.z ?? 24], select: { type: 'station', id: 'WS3' } },
+  { id: 'hs-ws2', label: 'Outbound Station', labelVi: 'Trạm Xuất Loop & Arm', pos: [ws2?.x ?? 16, 4.2, ws2?.z ?? 24], select: { type: 'station', id: 'WS2' } },
   { id: 'hs-dock', label: 'Loading Dock · 5 Bays', labelVi: 'Khu Dock · 5 Cửa Xuất', pos: [43, 6.8, -5], select: { type: 'station', id: 'WS4' } },
   { id: 'hs-chg', label: 'Smart Charging', labelVi: 'Trạm Sạc Tự Động', pos: [41, 2.5, 28.5] },
-  { id: 'hs-acr', label: 'ACR 10m Fleet', labelVi: 'Đội Robot ACR 10m', pos: [0, 5.4, 0], robotId: 'ACR-06', robotY: 5.4, select: { type: 'robot', id: 'ACR-06' } },
+  { id: 'hs-acr', label: 'ACR 9.6m Fleet', labelVi: 'Đội Robot ACR 9,6m', pos: [0, 5.4, 0], robotId: 'ACR-06', robotY: 5.4, select: { type: 'robot', id: 'ACR-06' } },
   { id: 'hs-amr', label: 'Under-Rack AMR Fleet', labelVi: 'Đội AMR Chui Gầm Kệ', pos: [0, 1.6, 0], robotId: 'AMR-01', robotY: 1.6, select: { type: 'robot', id: 'AMR-01' } },
 ];
 
@@ -197,26 +204,26 @@ export const TOUR_STOPS: TourStop[] = [
   {
     name: 'Overview',
     nameVi: 'Toàn cảnh Nhà máy 1:1',
-    caption: 'CAD + Blender 1:1 ASRS Digital Twin: 8-level high-bay racks, 10 m ACRs, under-rack K50 AMRs, and 5 dock bays.',
-    captionVi: 'Bản sao số nhà máy ASRS tỷ lệ 1:1 (CAD + Blender): kệ cao 8 tầng, ACR 10m, AMR chui gầm kệ và 5 cửa Dock.',
+    caption: 'CAD + Blender 1:1 ASRS Digital Twin: 8-level high-bay racks, 9.6 m ACRs, under-rack K50 AMRs, and 5 dock bays.',
+    captionVi: 'Bản sao số nhà máy ASRS tỷ lệ 1:1 (CAD + Blender): kệ cao 8 tầng, ACR 9,6m, AMR chui gầm kệ và 5 cửa Dock.',
     pos: [48, 42, 56],
     target: [-2, 1.5, -2],
   },
   {
     name: 'High-Bay ACR & Under-Rack AMR',
-    nameVi: 'Kệ 8 tầng · ACR 10m & AMR gầm thấp',
+    nameVi: 'Kệ 8 tầng · ACR 9,6m & AMR gầm thấp',
     caption: '9.6 m telescopic ACRs pick up to Level 8 while low-profile K50 AMRs travel directly underneath the raised bottom shelf.',
     captionVi: 'Robot ACR 9,6m vươn càng 2 cấp tới tầng 8 trong khi AMR K50 gầm thấp xuyên thẳng qua gầm tầng kệ 1.',
     pos: [-14, 12.0, 6],
-    target: [-26, 4.8, -16.75],
+    target: [rackA1.x, 4.8, midAisleZ],
   },
   {
-    name: 'Multi-Tote HaiPort Loader',
-    nameVi: 'Trạm nạp/xả đa thùng HaiPort',
-    caption: 'Blender-modeled vertical extractor portal transfers multi-tote batches onto steel induction rollers.',
-    captionVi: 'Tháp nạp đa thùng đồng thời rút/đẩy lô thùng từ khay ACR sang dàn con lăn thép có rào chắn an toàn.',
+    name: 'Multi-Tote Vertical Loader',
+    nameVi: 'Trạm nạp/xả đa thùng tự động',
+    caption: 'Blender-modeled 4-tote vertical extractor portal transfers tote batches onto steel induction rollers.',
+    captionVi: 'Tháp nạp 4 thùng đồng thời rút/đẩy lô thùng từ khay ACR sang dàn con lăn thép có rào chắn an toàn.',
     pos: [-23, 9.5, 34],
-    target: [-34, 2.4, 19],
+    target: [ws1?.x ?? -34, 2.4, ws1?.z ?? 19],
   },
   {
     name: 'U-Shaped Goods-to-Person',

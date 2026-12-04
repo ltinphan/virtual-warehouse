@@ -1,6 +1,6 @@
 /**
  * Shared-clock discrete + frame-interpolated ASRS simulation engine:
- *  - 6 Twin-Mast 10 m Telescopic ACRs (ACR-01..06, 6-tote buffer, 8-level reach)
+ *  - 6 Twin-Mast 9.6 m Telescopic ACRs (ACR-01..06, 6-tote buffer, 8-level reach)
  *  - 4 Under-Rack K50 Shuttle AMRs (AMR-01..04, passing under 0.90 m bottom shelf)
  *  - 2 Autonomous SimReady Counterbalance Forklifts (FLT-01..02)
  */
@@ -16,6 +16,9 @@ import {
   type AcrAisle,
   type Loop,
 } from './layout';
+
+/** Shared speed/rate multiplier applied across robots, conveyors, and stations during a Peak Wave. */
+export const PEAK_WAVE_BOOST = 1.38;
 
 export type RobotKind = 'acr' | 'amr' | 'forklift';
 export type RobotMode = 'route' | 'toCharger' | 'charging' | 'toRoute';
@@ -112,14 +115,40 @@ function deterministicLevel(aisleIdx: number, step: number): number {
   return (aisleIdx * 3 + step * 3 + 1) % LEVELS.length;
 }
 
+const RACK_BY_ID = new Map(RACK_ROWS.map((r) => [r.id, r]));
+/** Max 2-stage telescopic fork stroke (m) keeping >=20 cm mechanical rail overlap. */
+const MAX_FORK_STROKE_M = 1.85;
+
 /**
  * Resolve which rack row (northRow at -Z or southRow at +Z) the ACR's local +X/-X
- * telescopic fork physically reaches into given its current yaw `heading`.
- * Local (forkSide, 0, 0) rotated by heading θ has world Z = -forkSide * sin(θ).
+ * telescopic fork physically reaches into given its current yaw `heading`, and
+ * compute the exact metric fork stroke + optional lateral aisle approach so the
+ * fork blades and carried tote always reach `row.z` cleanly.
  */
-function resolveForkRow(heading: number, forkSide: 1 | -1, aisle: AcrAisle): string {
+function resolveForkTarget(
+  heading: number,
+  forkSide: 1 | -1,
+  aisle: AcrAisle,
+): {
+  rowId: string;
+  rowZ: number;
+  forkStrokeM: number;
+  lateralApproachM: number;
+  worldZSign: 1 | -1;
+} {
   const worldZDir = -forkSide * Math.sin(heading);
-  return worldZDir >= 0 ? aisle.southRow : aisle.northRow;
+  const worldZSign: 1 | -1 = worldZDir >= 0 ? 1 : -1;
+  const rowId = worldZDir >= 0 ? aisle.southRow : aisle.northRow;
+  const row = RACK_BY_ID.get(rowId);
+  const rowZ = row ? row.z : aisle.z + worldZSign * 1.7;
+  const distM = Math.abs(rowZ - aisle.z);
+  const forkStrokeM = Math.min(MAX_FORK_STROKE_M, distM);
+  const lateralApproachM = Math.max(0, distM - forkStrokeM);
+  return { rowId, rowZ, forkStrokeM, lateralApproachM, worldZSign };
+}
+
+function resolveForkRow(heading: number, forkSide: 1 | -1, aisle: AcrAisle): string {
+  return resolveForkTarget(heading, forkSide, aisle).rowId;
 }
 
 export interface Sim {
@@ -148,7 +177,7 @@ function createSim(): Sim {
 
   const robots: RobotState[] = [];
 
-  // 1. Six 10 m Twin-Mast Telescopic ACRs (ACR-01 .. ACR-06)
+  // 1. Six 9.6 m Twin-Mast Telescopic ACRs (ACR-01 .. ACR-06)
   const initialPhases: AcrPhase[] = [
     'lifting',
     'extending',
@@ -173,7 +202,13 @@ function createSim(): Sim {
           ? -Math.PI / 2
           : Math.PI / 2;
     const forkSide: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const rowId = resolveForkRow(heading, forkSide, aisle);
+    const { rowId, forkStrokeM, lateralApproachM, worldZSign } = resolveForkTarget(
+      heading,
+      forkSide,
+      aisle,
+    );
+    const initProgress = phase === 'extending' ? 0.65 : phase === 'retracting' ? 0.5 : 0;
+    const startZ = aisle.z + initProgress * worldZSign * lateralApproachM;
     const startLift =
       phase === 'extending' || phase === 'retracting'
         ? LEVELS[lvl]
@@ -184,8 +219,8 @@ function createSim(): Sim {
     robots.push({
       id: `ACR-${String(i + 1).padStart(2, '0')}`,
       kind: 'acr',
-      modelName: '10 m Twin-Mast Telescopic ACR · 6-Tray Buffer',
-      assetSource: 'CAD (.STEP) + Blender 4.x Beveled PBR Kit (acr_robot_10m.glb)',
+      modelName: '9.6 m Twin-Mast Telescopic ACR · 6-Tray Buffer',
+      assetSource: 'CAD (.STEP) + Blender 4.x Beveled PBR Kit (acr_robot_9m6.glb)',
       zoneName: `High-Bay Block ${aisle.block} · Aisle ${(i % 3) + 1}`,
       zoneNameVi: `Kệ 8 tầng Khối ${aisle.block} · Lối đi ${(i % 3) + 1}`,
       loopId: aisle.id,
@@ -193,7 +228,7 @@ function createSim(): Sim {
       speed: 1.65 + (i % 3) * 0.12,
       battery: 68 + ((i * 19) % 30),
       mode: 'route',
-      pos: new THREE.Vector3(startX, 0, aisle.z),
+      pos: new THREE.Vector3(startX, 0, startZ),
       heading,
       task: `Picking tote at Rack ${rowId} · Level ${lvl + 1}`,
       taskVi: `Gắp thùng tại Kệ ${rowId} · Tầng ${lvl + 1}`,
@@ -201,10 +236,10 @@ function createSim(): Sim {
       phaseLabelVi: `Trụ nâng tầng ${lvl + 1}`,
       liftY: startLift,
       targetLevel: lvl,
-      forkExtend: phase === 'extending' ? 0.65 * forkSide : phase === 'retracting' ? 0.5 * forkSide : 0,
+      forkExtend: initProgress * forkSide * forkStrokeM,
       forkSide,
       carriageHasTote: phase === 'retracting',
-      carriedTotes: (i + 1) % 5,
+      carriedTotes: phase === 'toTransfer' ? 6 : i % 6,
       maxTotes: 6,
       acrPhase: phase,
       fltPhase: 'toDock',
@@ -233,7 +268,7 @@ function createSim(): Sim {
     robots.push({
       id: `AMR-${String(i + 1).padStart(2, '0')}`,
       kind: 'amr',
-      modelName: 'K50 Under-Rack Shuttle AMR · 600 kg',
+      modelName: 'K50 Under-Rack Shuttle AMR · 0.26 m Low-Profile',
       assetSource: 'CAD (.STEP) + Blender 4.x PBR Kit (k50_amr.glb)',
       zoneName: isWest ? 'Block A Under-Rack ↔ U-Pick' : 'Block B Under-Rack ↔ Outbound',
       zoneNameVi: isWest ? 'Gầm Kệ A ↔ Trạm chữ U' : 'Gầm Kệ B ↔ Trạm Xuất Loop',
@@ -279,7 +314,7 @@ function createSim(): Sim {
     robots.push({
       id: `FLT-${String(i + 1).padStart(2, '0')}`,
       kind: 'forklift',
-      modelName: 'Autonomous Counterbalance Forklift · 1,500 kg',
+      modelName: 'Autonomous Counterbalance Forklift · SimReady',
       assetSource: 'NVIDIA SimReady CC-BY-4.0 (vehicle_forklift_blue_a01)',
       zoneName: lane.name,
       zoneNameVi: i === 0 ? 'Hành lang Dock Bắc' : 'Hành lang Dock Nam',
@@ -393,6 +428,7 @@ function createSim(): Sim {
         const dx = r.targetX - r.pos.x;
         const step = spd * dt;
         r.heading = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        r.pos.z = aisle.z;
         const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
         if (Math.abs(dx) <= step) {
           r.pos.x = r.targetX;
@@ -425,12 +461,17 @@ function createSim(): Sim {
         break;
       }
       case 'extending': {
-        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        const { rowId, forkStrokeM, lateralApproachM, worldZSign } = resolveForkTarget(
+          r.heading,
+          r.forkSide,
+          aisle,
+        );
         r.phaseTimer += dt * boost;
         const k = Math.min(1, r.phaseTimer / 0.55);
-        r.forkExtend = k * r.forkSide;
-        r.task = `Extending 2-stage fork into Rack ${activeRow} · L${r.targetLevel + 1}`;
-        r.taskVi = `Vươn càng 2 cấp vào Kệ ${activeRow} · Tầng ${r.targetLevel + 1}`;
+        r.forkExtend = k * r.forkSide * forkStrokeM;
+        r.pos.z = aisle.z + k * worldZSign * lateralApproachM;
+        r.task = `Extending 2-stage fork into Rack ${rowId} · L${r.targetLevel + 1}`;
+        r.taskVi = `Vươn càng 2 cấp vào Kệ ${rowId} · Tầng ${r.targetLevel + 1}`;
         r.phaseLabel = '2-stage fork extending';
         r.phaseLabelVi = 'Vươn càng telescopic';
         if (k >= 1) {
@@ -441,16 +482,23 @@ function createSim(): Sim {
         break;
       }
       case 'retracting': {
-        const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
+        const { rowId, forkStrokeM, lateralApproachM, worldZSign } = resolveForkTarget(
+          r.heading,
+          r.forkSide,
+          aisle,
+        );
         r.phaseTimer += dt * boost;
         const k = Math.min(1, r.phaseTimer / 0.55);
-        r.forkExtend = (1 - k) * r.forkSide;
-        r.task = `Retracting tote from Rack ${activeRow} · L${r.targetLevel + 1}`;
-        r.taskVi = `Kéo thùng từ Kệ ${activeRow} · Tầng ${r.targetLevel + 1} về trụ`;
+        const rem = 1 - k;
+        r.forkExtend = rem * r.forkSide * forkStrokeM;
+        r.pos.z = aisle.z + rem * worldZSign * lateralApproachM;
+        r.task = `Retracting tote from Rack ${rowId} · L${r.targetLevel + 1}`;
+        r.taskVi = `Kéo thùng từ Kệ ${rowId} · Tầng ${r.targetLevel + 1} về trụ`;
         r.phaseLabel = 'Retracting tote onto mast';
         r.phaseLabelVi = 'Thu càng kéo thùng về trụ';
         if (k >= 1) {
           r.forkExtend = 0;
+          r.pos.z = aisle.z;
           r.acrPhase = 'lowering';
         }
         break;
@@ -470,7 +518,7 @@ function createSim(): Sim {
           r.carriedTotes = Math.min(r.maxTotes, r.carriedTotes + 1);
           state.totalPicks++;
           state.pickHistorySec.push(state.simClockSec);
-          if (r.carriedTotes >= 4) {
+          if (r.carriedTotes >= r.maxTotes) {
             r.targetX = aisle.transferX;
             r.acrPhase = 'toTransfer';
           } else {
@@ -484,10 +532,11 @@ function createSim(): Sim {
       case 'toTransfer': {
         const dx = aisle.transferX - r.pos.x;
         const step = spd * dt;
+        r.pos.z = aisle.z;
         r.heading = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
         r.liftY += (1.05 - r.liftY) * Math.min(1, dt * 4);
-        r.task = `Delivering ${r.carriedTotes}-tote batch to HaiPort Buffer`;
-        r.taskVi = `Chuyển lô ${r.carriedTotes} thùng ra Tháp HaiPort`;
+        r.task = `Delivering ${r.carriedTotes}-tote batch to Transfer Buffer`;
+        r.taskVi = `Chuyển lô ${r.carriedTotes} thùng ra Tháp Đệm`;
         r.phaseLabel = 'Batch transit to buffer';
         r.phaseLabelVi = 'Vận chuyển lô thùng ra đệm';
         if (Math.abs(dx) <= step) {
@@ -505,7 +554,9 @@ function createSim(): Sim {
         r.taskVi = 'Bàn giao đồng thời đa thùng sang tháp đệm';
         r.phaseLabel = 'Multi-tote auto handoff';
         r.phaseLabelVi = 'Đang xả lô thùng tự động';
-        if (r.phaseTimer > 0.7 && r.carriedTotes > 1) {
+        if (r.phaseTimer > 0.45 && r.carriedTotes > 3) {
+          r.carriedTotes = 3;
+        } else if (r.phaseTimer > 0.9 && r.carriedTotes > 1) {
           r.carriedTotes = 1;
         }
         if (r.phaseTimer >= 1.35) {
@@ -648,8 +699,8 @@ function createSim(): Sim {
         r.carriedTotes = 1;
         r.task = 'Transporting pallet to staging lane';
         r.taskVi = 'Chở pallet vào làn tập kết';
-        r.phaseLabel = 'Carrying 650 kg pallet';
-        r.phaseLabelVi = 'Đang chở pallet 650 kg';
+        r.phaseLabel = 'Carrying pallet';
+        r.phaseLabelVi = 'Đang chở pallet';
         if (Math.abs(dx) <= step) {
           r.pos.x = lane.xStaging;
           r.fltPhase = 'droppingPallet';
@@ -677,20 +728,32 @@ function createSim(): Sim {
     }
   }
 
-  function tick(dt: number, now: number): void {
-    if (dt <= 0) return;
-    const clampedDt = Math.min(0.25, dt);
-    state.simClockSec += clampedDt;
+  const MAX_SIM_SUBSTEP_SEC = 0.05;
+
+  function stepOnce(stepDt: number, now: number): void {
+    state.simClockSec += stepDt;
     const cutoff = state.simClockSec - 60;
     while (state.pickHistorySec.length > 0 && state.pickHistorySec[0] < cutoff) {
       state.pickHistorySec.shift();
     }
 
-    const waveBoost = now < state.waveUntil ? 1.38 : 1.0;
+    const waveBoost = now < state.waveUntil ? PEAK_WAVE_BOOST : 1.0;
     for (const r of robots) {
-      if (r.kind === 'acr') tickAcr(r, clampedDt, waveBoost);
-      else if (r.kind === 'amr') tickAmr(r, clampedDt, waveBoost);
-      else tickForklift(r, clampedDt, waveBoost);
+      if (r.kind === 'acr') tickAcr(r, stepDt, waveBoost);
+      else if (r.kind === 'amr') tickAmr(r, stepDt, waveBoost);
+      else tickForklift(r, stepDt, waveBoost);
+    }
+  }
+
+  function tick(dt: number, now: number): void {
+    if (dt <= 0) return;
+    // Cap burst after long tab suspension to 2.0 s of simulated time, then integrate
+    // in bounded 50 ms substeps so 2× mode never truncates frames >125 ms!
+    let remaining = Math.min(2.0, dt);
+    while (remaining > 1e-7) {
+      const step = Math.min(MAX_SIM_SUBSTEP_SEC, remaining);
+      stepOnce(step, now);
+      remaining -= step;
     }
   }
 
@@ -708,13 +771,15 @@ export function getUptimeSeconds(): number {
   return (performance.now() - simStartedAt) / 1000;
 }
 
+const MAX_WALL_DELTA_SEC = 0.5;
+
 function advanceSimWallClock(now: number, speedMultiplier: number, fromFrame: boolean): void {
   const rawElapsedSec = Math.max(0, (now - lastSimWallNow) / 1000);
   lastSimWallNow = now;
   if (fromFrame) lastFrameWallNow = now;
   if (speedMultiplier <= 0 || rawElapsedSec <= 0) return;
-  const dt = Math.min(0.25, rawElapsedSec);
-  sim.tick(dt * speedMultiplier, now);
+  const wallDt = Math.min(MAX_WALL_DELTA_SEC, rawElapsedSec);
+  sim.tick(wallDt * speedMultiplier, now);
 }
 
 /** Advance simulation smoothly from R3F useFrame using the shared wall-clock delta. */

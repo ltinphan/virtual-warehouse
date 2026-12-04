@@ -4,4 +4,6 @@ scripts/shot-*.png
 scripts/measure-result*.json
 cad/stl_cache
 blender/*.blend1
+__pycache__/
+*.pyc
 .DS_Store

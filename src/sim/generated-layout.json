@@ -1,8 +1,8 @@
 {
-  "generatedBy": "tools/blender_build_twin.py (Blender 4.x SIM_MARKERS)",
+  "generatedBy": "tools/blender_export_sync.py (live SIM_MARKERS from virtual_warehouse_master.blend)",
   "hall": {
-    "x": 54,
-    "z": 35,
+    "x": 54.0,
+    "z": 35.0,
     "wallH": 10.8
   },
   "levels": [
@@ -21,7 +21,7 @@
       "id": "A1",
       "block": "A",
       "x": -26.0,
-      "z": -25.0,
+      "z": -22.2,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -30,7 +30,7 @@
       "id": "A2",
       "block": "A",
       "x": -26.0,
-      "z": -19.5,
+      "z": -18.8,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -39,7 +39,7 @@
       "id": "A3",
       "block": "A",
       "x": -26.0,
-      "z": -14.0,
+      "z": -15.4,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -48,7 +48,7 @@
       "id": "A4",
       "block": "A",
       "x": -26.0,
-      "z": -8.5,
+      "z": -12.0,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -57,7 +57,7 @@
       "id": "B1",
       "block": "B",
       "x": 4.0,
-      "z": -25.0,
+      "z": -22.2,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -66,7 +66,7 @@
       "id": "B2",
       "block": "B",
       "x": 4.0,
-      "z": -19.5,
+      "z": -18.8,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -75,7 +75,7 @@
       "id": "B3",
       "block": "B",
       "x": 4.0,
-      "z": -14.0,
+      "z": -15.4,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -84,7 +84,7 @@
       "id": "B4",
       "block": "B",
       "x": 4.0,
-      "z": -8.5,
+      "z": -12.0,
       "length": 24.0,
       "levels": 8,
       "slotsPerLevel": 24
@@ -94,7 +94,7 @@
     {
       "id": "aisle-a1",
       "block": "A",
-      "z": -22.25,
+      "z": -20.5,
       "xMin": -36.8,
       "xMax": -15.2,
       "transferX": -40.5,
@@ -104,7 +104,7 @@
     {
       "id": "aisle-a2",
       "block": "A",
-      "z": -16.75,
+      "z": -17.1,
       "xMin": -36.8,
       "xMax": -15.2,
       "transferX": -40.5,
@@ -114,7 +114,7 @@
     {
       "id": "aisle-a3",
       "block": "A",
-      "z": -11.25,
+      "z": -13.7,
       "xMin": -36.8,
       "xMax": -15.2,
       "transferX": -40.5,
@@ -124,7 +124,7 @@
     {
       "id": "aisle-b1",
       "block": "B",
-      "z": -22.25,
+      "z": -20.5,
       "xMin": -6.8,
       "xMax": 14.8,
       "transferX": 18.5,
@@ -134,7 +134,7 @@
     {
       "id": "aisle-b2",
       "block": "B",
-      "z": -16.75,
+      "z": -17.1,
       "xMin": -6.8,
       "xMax": 14.8,
       "transferX": 18.5,
@@ -144,7 +144,7 @@
     {
       "id": "aisle-b3",
       "block": "B",
-      "z": -11.25,
+      "z": -13.7,
       "xMin": -6.8,
       "xMax": 14.8,
       "transferX": 18.5,
@@ -157,9 +157,9 @@
       "id": "WS1",
       "kind": "loader",
       "name": "Inbound Station",
-      "nameVi": "Tr\u1ea1m N\u1ea1p \u0110a Th\u00f9ng HaiPort",
-      "descEn": "Simultaneous multi-tote vertical loader/unloader with safety light curtains",
-      "descVi": "Th\u00e1p n\u1ea1p/x\u1ea3 \u0111\u1ed3ng th\u1eddi \u0111a th\u00f9ng t\u1eeb ACR k\u00e8m r\u00e8m quang an to\u00e0n",
+      "nameVi": "Tr\u1ea1m N\u1ea1p \u0110a Th\u00f9ng T\u1ef1 \u0110\u1ed9ng",
+      "descEn": "Simultaneous 4-tote vertical loader/unloader with safety light curtains",
+      "descVi": "Th\u00e1p n\u1ea1p/x\u1ea3 \u0111\u1ed3ng th\u1eddi 4 th\u00f9ng t\u1eeb ACR k\u00e8m r\u00e8m quang an to\u00e0n",
       "x": -34.0,
       "z": 19.0,
       "rate": 76,
@@ -207,7 +207,7 @@
       "id": "loop-a",
       "name": "Block A Under-Rack \u2194 U-Pick Loop",
       "x0": -33.5,
-      "z0": -18.2,
+      "z0": -18.0,
       "x1": -10.0,
       "z1": 13.0,
       "corner": 2.6
@@ -216,7 +216,7 @@
       "id": "loop-b",
       "name": "Block B Under-Rack \u2194 Outbound Loop",
       "x0": -2.0,
-      "z0": -18.2,
+      "z0": -18.0,
       "x1": 21.5,
       "z1": 13.0,
       "corner": 2.6
@@ -299,11 +299,11 @@
     }
   ],
   "dockDoors": [
-    -20,
-    -10,
-    0,
-    10,
-    20
+    -20.0,
+    -10.0,
+    -0.0,
+    10.0,
+    20.0
   ],
   "chargers": [
     {
@@ -321,12 +321,12 @@
     {
       "id": "ACR-CHG-1",
       "x": -45.5,
-      "z": -26.5
+      "z": -24.5
     },
     {
       "id": "ACR-CHG-2",
       "x": 23.5,
-      "z": -26.5
+      "z": -24.5
     }
   ],
   "forkliftLanes": [
@@ -349,66 +349,66 @@
     {
       "name": "Overview",
       "pos": [
-        48,
-        42,
-        56
+        48.0,
+        42.0,
+        56.0
       ],
       "target": [
-        -2,
+        -2.0,
         1.5,
-        -2
+        -2.0
       ]
     },
     {
       "name": "Front",
       "pos": [
-        0,
+        0.0,
         9.5,
-        50
+        50.0
       ],
       "target": [
-        0,
+        0.0,
         4.0,
-        -4
+        -4.0
       ]
     },
     {
       "name": "Left",
       "pos": [
-        -50,
-        14,
-        4
+        -50.0,
+        14.0,
+        4.0
       ],
       "target": [
-        -14,
+        -14.0,
         4.5,
-        -8
+        -8.0
       ]
     },
     {
       "name": "Right",
       "pos": [
-        49,
-        14,
-        4
+        49.0,
+        14.0,
+        4.0
       ],
       "target": [
-        10,
+        10.0,
         4.0,
-        -4
+        -4.0
       ]
     },
     {
       "name": "Back",
       "pos": [
-        -4,
-        14,
-        -48
+        -4.0,
+        14.0,
+        -48.0
       ],
       "target": [
-        -4,
+        -4.0,
         4.5,
-        -6
+        -6.0
       ]
     }
   ]

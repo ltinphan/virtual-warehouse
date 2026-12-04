@@ -9,11 +9,9 @@ export interface Copy {
   kpiFleet: string;
   peakWave: string;
   peakWaveActive: string;
-  hint: string;
   labelBtn: string;
   videoGuide: string;
   stopTour: string;
-  zonesLabel: string;
   minimapTitle: string;
   minimapHide: string;
   minimapShow: string;
@@ -21,7 +19,6 @@ export interface Copy {
   followingRobot: string;
   closePanel: string;
   status: string;
-  model: string;
   currentTask: string;
   phase: string;
   liftHeight: string;
@@ -38,6 +35,7 @@ export interface Copy {
   throughput: string;
   queue: string;
   processed: string;
+  completedOrders: string;
   baseRate: string;
   simAssetBadge: string;
   panelLiveNote: string;
@@ -53,18 +51,16 @@ export interface Copy {
 export const COPY: Record<Lang, Copy> = {
   en: {
     title: 'Virtual Warehouse',
-    subtitle: 'CAD + Blender 1:1 ASRS Twin · 8-Level Racks · 6 ACRs · 4 Under-Rack AMRs',
+    subtitle: 'CAD + Blender 1:1 ASRS Twin · 8-Level Racks · 6 ACRs (9.6 m) · 4 Under-Rack AMRs',
     kpiPicksHr: 'Picks / hr',
     kpiActiveOrders: 'Active orders',
     kpiDensity: 'Storage capacity',
     kpiFleet: 'Active fleet',
     peakWave: 'Peak Wave',
     peakWaveActive: 'Wave Active',
-    hint: 'Drag to orbit · Scroll to zoom · Right-drag to pan · Click any robot, rack, station or minimap dot',
     labelBtn: 'Label',
     videoGuide: 'Video Guide',
     stopTour: 'Stop tour',
-    zonesLabel: 'Zones:',
     minimapTitle: 'Live ESS Map',
     minimapHide: 'Hide map',
     minimapShow: 'Live Map',
@@ -72,7 +68,6 @@ export const COPY: Record<Lang, Copy> = {
     followingRobot: 'Following · Stop',
     closePanel: 'Close panel',
     status: 'Status',
-    model: 'Specification',
     currentTask: 'Current mission',
     phase: 'Actuator state',
     liftHeight: 'Mast / fork height',
@@ -88,7 +83,8 @@ export const COPY: Record<Lang, Copy> = {
     length: 'Row length',
     throughput: 'Throughput',
     queue: 'Order queue',
-    processed: 'Processed',
+    processed: 'Station totes',
+    completedOrders: 'Fleet batches',
     baseRate: 'Nominal rate',
     simAssetBadge: '3D Asset Pipeline',
     panelLiveNote: 'Simulated telemetry derived from the discrete event simulation.',
@@ -108,18 +104,16 @@ export const COPY: Record<Lang, Copy> = {
   },
   vi: {
     title: 'Kho Tự Động 3D',
-    subtitle: 'Bản sao 1:1 CAD + Blender · Kệ 8 tầng · 6 ACR 10m · 4 AMR chui gầm',
+    subtitle: 'Bản sao 1:1 CAD + Blender · Kệ 8 tầng · 6 ACR 9,6m · 4 AMR chui gầm',
     kpiPicksHr: 'Lượt gắp / giờ',
     kpiActiveOrders: 'Đơn đang xử lý',
     kpiDensity: 'Quy mô ô kệ',
     kpiFleet: 'Đội hình hoạt động',
     peakWave: 'Tạo đợt cao điểm',
     peakWaveActive: 'Đang chạy cao điểm',
-    hint: 'Kéo để xoay · Cuộn để thu phóng · Chuột phải để trượt · Bấm vào robot, kệ, trạm hoặc điểm trên bản đồ',
     labelBtn: 'Nhãn 3D',
     videoGuide: 'Tour tự động',
     stopTour: 'Dừng tour',
-    zonesLabel: 'Phân khu:',
     minimapTitle: 'Bản đồ điều phối ESS',
     minimapHide: 'Thu gọn',
     minimapShow: 'Bản đồ ESS',
@@ -127,7 +121,6 @@ export const COPY: Record<Lang, Copy> = {
     followingRobot: 'Đang theo dõi · Dừng',
     closePanel: 'Đóng bảng',
     status: 'Trạng thái',
-    model: 'Cấu hình thiết bị',
     currentTask: 'Nhiệm vụ hiện tại',
     phase: 'Trạng thái cơ cấu',
     liftHeight: 'Độ cao cụm nâng',
@@ -143,7 +136,8 @@ export const COPY: Record<Lang, Copy> = {
     length: 'Chiều dài dãy',
     throughput: 'Thông lượng',
     queue: 'Hàng đợi tại trạm',
-    processed: 'Đã xử lý',
+    processed: 'Thùng qua trạm',
+    completedOrders: 'Lô đã bàn giao',
     baseRate: 'Công suất chuẩn',
     simAssetBadge: 'Chuỗi mô hình 3D',
     panelLiveNote: 'Số liệu mô phỏng suy trực tiếp từ bộ điều phối sự kiện rời rạc WES/ESS.',

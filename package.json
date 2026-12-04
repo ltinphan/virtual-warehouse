@@ -10,6 +10,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "pipeline:3d": "bash tools/mac_pipeline.sh",
+    "pipeline:rebuild": "bash tools/mac_pipeline.sh --rebuild",
     "measure": "node scripts/measure.mjs",
     "verify:v11": "node scripts/verify-v11.mjs",
     "verify:v2": "node scripts/verify-v2.mjs"

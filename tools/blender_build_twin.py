@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """
-Layer 2 — Blender 4.x Master Studio & Modular glTF + Layout Compiler
-====================================================================
-Run headless (Linux CI / macOS CLI):
-    blender --background --python tools/blender_build_twin.py
+Layer 2 — Blender 4.x Parametric Master Scene Builder (`tools/blender_build_twin.py`)
+=====================================================================================
+Run headless (explicit parametric rebuild):
+    blender --background --python-exit-code 1 --python tools/blender_build_twin.py -- --force-overwrite
+
+Note: For routine synchronization after editing `blender/virtual_warehouse_master.blend`
+in Blender, run `npm run pipeline:3d` (`tools/blender_export_sync.py`) instead — this
+builder refuses to overwrite an existing `.blend` file unless `--force-overwrite` is passed.
 
 What this script does:
   1. Authors beveled, PBR-textured CAD-grade 3D equipment modules in metric 1:1 scale
      (1 unit = 1.0 m; -Y forward in Blender -> +Z forward in glTF / Three.js; +Z up -> +Y up).
-  2. Exports 6 articulated / modular .glb packages into `public/models/kit/`:
-       - acr_robot_10m.glb        (9.6 m twin-mast 6-tray telescopic ACR w/ rigged carriage & 2-stage fork)
+  2. Populates the complete 1:1 Showroom Master Scene (108 m x 70 m x 10.8 m) with linked
+     instances, Sun lighting, 5 Blender Preset Cameras (with Track-To target Empties), and
+     `SIM_MARKERS` Empties, saving `blender/virtual_warehouse_master.blend`.
+  3. Invokes `blender_export_sync.sync_from_open_blend()` to export all 7 articulated /
+     modular `.glb` packages into `public/models/kit/`:
+       - acr_robot_9m6.glb        (9.6 m twin-mast 6-tray telescopic ACR w/ rigged carriage & 2-stage fork)
        - k50_amr.glb              (Low-profile under-rack shuttle AMR w/ lift turntable & tote)
-       - haiport_loader.glb       (Simultaneous multi-tote vertical loader + safety fence + steel rollers)
+       - multi_tote_loader.glb    (Simultaneous 4-tote vertical loader + safety fence + steel rollers)
        - upick_station.glb        (Ergonomic Pick-to-Light gantry + HMI + 12-cubby Put-Wall)
        - outbound_dws_cell.glb    (5-sided DWS laser vision tunnel + packing console + arm pedestal)
-       - chargers.glb             (Upright ACR fast-charger mast + inductive AMR floor pad)
-  3. Populates the complete 1:1 Showroom Master Scene (108 m x 70 m x 10.8 m) with linked
-     instances, Sun/Area lighting, 6 Blender Cameras, and `SIM_MARKERS` Empties, saving
-     `blender/virtual_warehouse_master.blend` so you can open & edit the full factory in Blender on macOS.
-  4. Exports `src/sim/generated-layout.json` directly from the Blender `SIM_MARKERS` spec.
+       - charger_acr.glb          (Upright ACR fast-charger contact mast)
+       - charger_amr.glb          (Inductive AMR floor charging pad)
+     and extract `src/sim/generated-layout.json` live from the `SIM_MARKERS` objects.
 """
 import json
 import math
@@ -223,17 +229,17 @@ def add_ribbed_tote(
     col: bpy.types.Collection,
     parent: bpy.types.Object | None = None,
 ) -> bpy.types.Object:
-    """Single-mesh beveled ASRS tote with upper stacking rim (0.64 x 0.34 x 0.48 m)."""
+    """Single-mesh beveled ASRS tote with upper stacking rim (0.60 x 0.30 x 0.40 m — matches 600x400x300 mm CAD)."""
     mesh = bpy.data.meshes.new(f"{name}_mesh")
     bm = bmesh.new()
-    # Main body + top stacking collar combined in one clean mesh
+    # Main body (0.58 x 0.26 x 0.38 m) + top stacking collar (0.60 x 0.04 x 0.40 m) -> exact 0.60 x 0.30 x 0.40 m
     b1 = bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=bsize(0.66, 0.28, 0.50), verts=b1["verts"])
-    bmesh.ops.translate(bm, vec=bpos(0, 0.14, 0), verts=b1["verts"])
+    bmesh.ops.scale(bm, vec=bsize(0.58, 0.26, 0.38), verts=b1["verts"])
+    bmesh.ops.translate(bm, vec=bpos(0, 0.13, 0), verts=b1["verts"])
 
     b2 = bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=bsize(0.70, 0.055, 0.54), verts=b2["verts"])
-    bmesh.ops.translate(bm, vec=bpos(0, 0.30, 0), verts=b2["verts"])
+    bmesh.ops.scale(bm, vec=bsize(0.60, 0.04, 0.40), verts=b2["verts"])
+    bmesh.ops.translate(bm, vec=bpos(0, 0.28, 0), verts=b2["verts"])
 
     bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.008, segments=1, affect="EDGES")
     bm.to_mesh(mesh)
@@ -251,10 +257,10 @@ def add_ribbed_tote(
 
 
 # ---------------------------------------------------------------------------
-# Module 1: 9.6 m Twin-Mast 6-Tray Telescopic ACR (`acr_robot_10m.glb`)
+# Module 1: 9.6 m Twin-Mast 6-Tray Telescopic ACR (`acr_robot_9m6.glb`)
 # ---------------------------------------------------------------------------
 def build_acr_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collection:
-    col = ensure_collection("04_Robot_ACR_10m")
+    col = ensure_collection("04_Robot_ACR_9m6")
     root = add_empty("ACR_Root", (0, 0, 0), col)
 
     # Beveled base chassis + cobalt side cowls + safety bumpers
@@ -268,7 +274,7 @@ def build_acr_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collectio
 
     add_cyl("ACR_Lidar", 0.072, 0.095, (0, 0.41, 0.62), mats["graphite"], col, root, axis="Y", vertices=16)
 
-    # Twin 9.5 m extruded aluminum masts + cross-ties + top pulley head
+    # Twin extruded aluminum masts + cross-ties + top pulley head (mast head top at 9.65 m)
     for side, mx in [("L", -0.44), ("R", 0.44)]:
         add_bevel_box(f"ACR_Mast_{side}", (0.11, 9.18, 0.14), (mx, 4.94, 0.24), mats["alu"], col, root, bevel=0.008)
         add_bevel_box(f"ACR_Mast_Rail_{side}", (0.04, 9.10, 0.16), (mx, 4.94, 0.24), mats["slate"], col, root, bevel=0.004)
@@ -279,7 +285,7 @@ def build_acr_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collectio
     add_bevel_box("ACR_Mast_Head", (1.06, 0.18, 0.28), (0, 9.56, 0.24), mats["cyan_metal"], col, root, bevel=0.016)
     add_cyl("ACR_Beacon", 0.085, 0.18, (0, 9.74, 0.24), mats["led_green"], col, root, axis="Y", vertices=14)
 
-    # 6-tier cantilevered rear tote buffer rack (holds up to 6 totes!)
+    # 6-tier cantilevered rear tote buffer rack (0.85 + idx * 0.66 m — matches CAD & engine.ts)
     for side, rx in [("L", -0.41), ("R", 0.41)]:
         add_bevel_box(f"ACR_Buffer_Post_{side}", (0.055, 4.35, 0.055), (rx, 2.52, -0.58), mats["slate"], col, root, bevel=0.005)
 
@@ -290,15 +296,16 @@ def build_acr_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collectio
         add_ribbed_tote(f"ACR_Tray_Tote_{idx}", (0, ty + 0.03, -0.30), tote_mats[idx], col, root)
 
     # Articulated Lift Carriage -> 2-Stage Telescopic Fork -> Carried Tote
+    # Sized so Stage 1 (0.48 * reach) + Stage 2 (0.52 * reach) maintain >= 21 cm rail overlap at 1.70 m reach
     carriage = add_empty("ACR_Lift_Carriage", (0, 0.0, 0.24), col, root)
-    add_bevel_box("ACR_Carriage_Body", (0.96, 0.19, 0.60), (0, 0, 0), mats["amber"], col, carriage, bevel=0.014)
+    add_bevel_box("ACR_Carriage_Body", (1.04, 0.19, 0.60), (0, 0, 0), mats["amber"], col, carriage, bevel=0.014)
 
     stage1 = add_empty("ACR_Fork_Stage1", (0, 0.10, 0), col, carriage)
-    add_bevel_box("ACR_Stage1_Slide", (0.86, 0.045, 0.50), (0, 0, 0), mats["slate"], col, stage1, bevel=0.005)
+    add_bevel_box("ACR_Stage1_Slide", (1.08, 0.045, 0.50), (0, 0, 0), mats["slate"], col, stage1, bevel=0.005)
 
     stage2 = add_empty("ACR_Fork_Stage2", (0, 0.04, 0), col, stage1)
-    add_bevel_box("ACR_Fork_Blade_F", (0.88, 0.04, 0.085), (0, 0, 0.21), mats["graphite"], col, stage2, bevel=0.005)
-    add_bevel_box("ACR_Fork_Blade_R", (0.88, 0.04, 0.085), (0, 0, -0.21), mats["graphite"], col, stage2, bevel=0.005)
+    add_bevel_box("ACR_Fork_Blade_F", (1.12, 0.04, 0.085), (0, 0, 0.21), mats["graphite"], col, stage2, bevel=0.005)
+    add_bevel_box("ACR_Fork_Blade_R", (1.12, 0.04, 0.085), (0, 0, -0.21), mats["graphite"], col, stage2, bevel=0.005)
     add_ribbed_tote("ACR_Carriage_Tote", (0, 0.02, 0), mats["tote_cyan"], col, stage2)
 
     return col
@@ -326,44 +333,44 @@ def build_k50_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collectio
 
 
 # ---------------------------------------------------------------------------
-# Module 3: Simultaneous Multi-Tote Loader (`haiport_loader.glb`)
+# Module 3: Simultaneous 4-Tote Vertical Loader (`multi_tote_loader.glb`)
 # ---------------------------------------------------------------------------
-def build_haiport_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collection:
-    col = ensure_collection("06_Station_HaiPort_Loader")
-    root = add_empty("HaiPort_Root", (0, 0, 0), col)
+def build_multitote_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collection:
+    col = ensure_collection("06_Station_MultiTote_Loader")
+    root = add_empty("MTL_Root", (0, 0, 0), col)
 
-    # 4-post structural loader tower (x = -1.1, z = -0.4)
+    # 4-post structural loader tower (x = -1.1, z = -0.4, height = 4.35 m)
     for idx, (px, pz) in enumerate([(-1.85, -1.1), (-0.35, -1.1), (-1.85, 0.3), (-0.35, 0.3)]):
-        add_bevel_box(f"HP_Post_{idx}", (0.11, 4.35, 0.11), (px, 2.175, pz), mats["graphite"], col, root, bevel=0.01)
+        add_bevel_box(f"MTL_Post_{idx}", (0.11, 4.35, 0.11), (px, 2.175, pz), mats["graphite"], col, root, bevel=0.01)
 
-    add_bevel_box("HP_Top_Cap", (1.68, 0.20, 1.58), (-1.10, 4.42, -0.40), mats["cobalt"], col, root, bevel=0.018)
-    add_cyl("HP_Tower_Beacon", 0.07, 0.16, (-1.10, 4.60, -0.40), mats["led_cyan"], col, root, axis="Y", vertices=14)
+    add_bevel_box("MTL_Top_Cap", (1.68, 0.20, 1.58), (-1.10, 4.42, -0.40), mats["cobalt"], col, root, bevel=0.018)
+    add_cyl("MTL_Tower_Beacon", 0.07, 0.16, (-1.10, 4.60, -0.40), mats["led_cyan"], col, root, axis="Y", vertices=14)
 
-    # Animated 4-tote extractor carriage
-    ext = add_empty("HaiPort_Extractor", (-1.10, 1.25, -0.40), col, root)
-    for i in range(3):
-        dy = i * 0.66
-        add_bevel_box(f"HP_Tray_{i}", (1.28, 0.05, 0.88), (0, dy, 0), mats["amber"], col, ext, bevel=0.006)
-        add_ribbed_tote(f"HP_Tote_{i}", (0, dy + 0.03, 0), mats["tote_blue" if i % 2 == 0 else "tote_cyan"], col, ext)
+    # Animated 4-tote extractor carriage (4 trays matching CAD `multitote_loader.step`)
+    ext = add_empty("MTL_Extractor", (-1.10, 0.95, -0.40), col, root)
+    for i in range(4):
+        dy = i * 0.56
+        add_bevel_box(f"MTL_Tray_{i}", (1.28, 0.05, 0.88), (0, dy, 0), mats["amber"], col, ext, bevel=0.006)
+        add_ribbed_tote(f"MTL_Tote_{i}", (0, dy + 0.03, 0), mats["tote_blue" if i % 2 == 0 else "tote_cyan"], col, ext)
 
     # Safety fencing & optical light-curtain pillars
     for side, fx in [("L", -2.55), ("R", 2.55)]:
-        add_bevel_box(f"HP_Fence_PostA_{side}", (0.08, 1.75, 0.08), (fx, 0.875, -1.65), mats["yellow"], col, root, bevel=0.008)
-        add_bevel_box(f"HP_Fence_PostB_{side}", (0.08, 1.75, 0.08), (fx, 0.875, 1.65), mats["yellow"], col, root, bevel=0.008)
-        add_bevel_box(f"HP_Fence_RailTop_{side}", (0.06, 0.06, 3.30), (fx, 1.68, 0), mats["yellow"], col, root, bevel=0.006)
-        add_bevel_box(f"HP_Fence_RailMid_{side}", (0.05, 0.05, 3.30), (fx, 0.90, 0), mats["yellow"], col, root, bevel=0.006)
+        add_bevel_box(f"MTL_Fence_PostA_{side}", (0.08, 1.75, 0.08), (fx, 0.875, -1.65), mats["yellow"], col, root, bevel=0.008)
+        add_bevel_box(f"MTL_Fence_PostB_{side}", (0.08, 1.75, 0.08), (fx, 0.875, 1.65), mats["yellow"], col, root, bevel=0.008)
+        add_bevel_box(f"MTL_Fence_RailTop_{side}", (0.06, 0.06, 3.30), (fx, 1.68, 0), mats["yellow"], col, root, bevel=0.006)
+        add_bevel_box(f"MTL_Fence_RailMid_{side}", (0.05, 0.05, 3.30), (fx, 0.90, 0), mats["yellow"], col, root, bevel=0.006)
 
     # Powered induction roller table + HMI console
-    add_bevel_box("HP_Roller_Rail_F", (2.25, 0.12, 0.07), (1.05, 0.84, 0.85), mats["slate"], col, root, bevel=0.008)
-    add_bevel_box("HP_Roller_Rail_R", (2.25, 0.12, 0.07), (1.05, 0.84, 0.05), mats["slate"], col, root, bevel=0.008)
+    add_bevel_box("MTL_Roller_Rail_F", (2.25, 0.12, 0.07), (1.05, 0.84, 0.85), mats["slate"], col, root, bevel=0.008)
+    add_bevel_box("MTL_Roller_Rail_R", (2.25, 0.12, 0.07), (1.05, 0.84, 0.05), mats["slate"], col, root, bevel=0.008)
     for r_i in range(9):
         rx = 0.05 + r_i * 0.25
-        add_cyl(f"HP_Roller_{r_i}", 0.032, 0.74, (rx, 0.86, 0.45), mats["roller"], col, root, axis="Z", vertices=12)
+        add_cyl(f"MTL_Roller_{r_i}", 0.032, 0.74, (rx, 0.86, 0.45), mats["roller"], col, root, axis="Z", vertices=12)
     for lx in (0.1, 2.0):
-        add_bevel_box(f"HP_Leg_{lx}", (0.08, 0.80, 0.78), (lx, 0.40, 0.45), mats["graphite"], col, root, bevel=0.006)
+        add_bevel_box(f"MTL_Leg_{lx}", (0.08, 0.80, 0.78), (lx, 0.40, 0.45), mats["graphite"], col, root, bevel=0.006)
 
-    add_cyl("HP_HMI_Post", 0.045, 1.35, (1.85, 0.675, -0.35), mats["graphite"], col, root, axis="Y", vertices=12)
-    add_bevel_box("HP_HMI_Screen", (0.64, 0.42, 0.05), (1.85, 1.42, -0.35), mats["hmi_screen"], col, root, bevel=0.008, rot_three=(-0.22, 0, 0))
+    add_cyl("MTL_HMI_Post", 0.045, 1.35, (1.85, 0.675, -0.35), mats["graphite"], col, root, axis="Y", vertices=12)
+    add_bevel_box("MTL_HMI_Screen", (0.64, 0.42, 0.05), (1.85, 1.42, -0.35), mats["hmi_screen"], col, root, bevel=0.008, rot_three=(-0.22, 0, 0))
 
     return col
 
@@ -473,40 +480,41 @@ def export_collection_glb(col: bpy.types.Collection, filename: str) -> None:
 # ---------------------------------------------------------------------------
 # Author 1:1 Showroom Layout in `SIM_MARKERS` + Full Master .blend Preview
 # ---------------------------------------------------------------------------
-def build_master_showroom_and_export_layout(
+def build_master_showroom(
     mats: dict[str, bpy.types.Material],
     kit_collections: dict[str, bpy.types.Collection],
 ) -> None:
     """
-    Creates `SIM_MARKERS` Empties & Blender Cameras for the 1:1 HaiPick System 3
-    showroom (108 m x 70 m x 10.8 m, 8-level high-bay racks w/ under-rack K50 AMR
-    clearance, 6 ACR aisles, 4 stations, 5 dock doors), populates linked instances
-    in `00_Showroom_1to1_Scene` for macOS Blender editing, and exports `generated-layout.json`.
+    Populates `SIM_MARKERS` Empties & 5 Blender Preset Cameras (with Track-To target
+    Empties and custom properties) for the 1:1 ASRS warehouse showroom (108 m x 70 m x 10.8 m,
+    8-level narrow-aisle high-bay racks w/ under-rack K50 AMR clearance, 6 ACR aisles,
+    4 stations, 5 dock doors) and saves `blender/virtual_warehouse_master.blend`.
     """
     hall = {"x": 54, "z": 35, "wallH": 10.8}
-    # 8 Shelf Levels: Level 0 starts at 0.90 m so 0.25 m K50 AMRs + 0.34 m totes (0.59 m total)
-    # pass smoothly underneath the racks! Top level at 8.60 m; rack uprights 9.60 m!
     levels = [0.90, 2.00, 3.10, 4.20, 5.30, 6.40, 7.50, 8.60]
     rack_height = 9.60
 
+    # Narrow-aisle high-bay ASRS pitch: 3.40 m center-to-center (1.95 m clear aisle
+    # between +-0.725 m rack faces; 1.70 m from aisle centerline to rack row center,
+    # matching the 2-stage telescopic ACR fork stroke with >=21 cm rail overlap).
     rack_rows = [
-        {"id": "A1", "block": "A", "x": -26.0, "z": -25.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "A2", "block": "A", "x": -26.0, "z": -19.5, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "A3", "block": "A", "x": -26.0, "z": -14.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "A4", "block": "A", "x": -26.0, "z": -8.5, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "B1", "block": "B", "x": 4.0, "z": -25.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "B2", "block": "B", "x": 4.0, "z": -19.5, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "B3", "block": "B", "x": 4.0, "z": -14.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
-        {"id": "B4", "block": "B", "x": 4.0, "z": -8.5, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "A1", "block": "A", "x": -26.0, "z": -22.2, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "A2", "block": "A", "x": -26.0, "z": -18.8, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "A3", "block": "A", "x": -26.0, "z": -15.4, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "A4", "block": "A", "x": -26.0, "z": -12.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "B1", "block": "B", "x": 4.0, "z": -22.2, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "B2", "block": "B", "x": 4.0, "z": -18.8, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "B3", "block": "B", "x": 4.0, "z": -15.4, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
+        {"id": "B4", "block": "B", "x": 4.0, "z": -12.0, "length": 24.0, "levels": 8, "slotsPerLevel": 24},
     ]
 
     acr_aisles = [
-        {"id": "aisle-a1", "block": "A", "z": -22.25, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A1", "southRow": "A2"},
-        {"id": "aisle-a2", "block": "A", "z": -16.75, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A2", "southRow": "A3"},
-        {"id": "aisle-a3", "block": "A", "z": -11.25, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A3", "southRow": "A4"},
-        {"id": "aisle-b1", "block": "B", "z": -22.25, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B1", "southRow": "B2"},
-        {"id": "aisle-b2", "block": "B", "z": -16.75, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B2", "southRow": "B3"},
-        {"id": "aisle-b3", "block": "B", "z": -11.25, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B3", "southRow": "B4"},
+        {"id": "aisle-a1", "block": "A", "z": -20.5, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A1", "southRow": "A2"},
+        {"id": "aisle-a2", "block": "A", "z": -17.1, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A2", "southRow": "A3"},
+        {"id": "aisle-a3", "block": "A", "z": -13.7, "xMin": -36.8, "xMax": -15.2, "transferX": -40.5, "northRow": "A3", "southRow": "A4"},
+        {"id": "aisle-b1", "block": "B", "z": -20.5, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B1", "southRow": "B2"},
+        {"id": "aisle-b2", "block": "B", "z": -17.1, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B2", "southRow": "B3"},
+        {"id": "aisle-b3", "block": "B", "z": -13.7, "xMin": -6.8, "xMax": 14.8, "transferX": 18.5, "northRow": "B3", "southRow": "B4"},
     ]
 
     stations = [
@@ -514,9 +522,9 @@ def build_master_showroom_and_export_layout(
             "id": "WS1",
             "kind": "loader",
             "name": "Inbound Station",
-            "nameVi": "Trạm Nạp Đa Thùng HaiPort",
-            "descEn": "Simultaneous multi-tote vertical loader/unloader with safety light curtains",
-            "descVi": "Tháp nạp/xả đồng thời đa thùng từ ACR kèm rèm quang an toàn",
+            "nameVi": "Trạm Nạp Đa Thùng Tự Động",
+            "descEn": "Simultaneous 4-tote vertical loader/unloader with safety light curtains",
+            "descVi": "Tháp nạp/xả đồng thời 4 thùng từ ACR kèm rèm quang an toàn",
             "x": -34.0,
             "z": 19.0,
             "rate": 76,
@@ -560,11 +568,9 @@ def build_master_showroom_and_export_layout(
         },
     ]
 
-    # Notice: K50 Under-Rack Loops pass directly underneath the 0.90 m raised bottom
-    # beams of Block A & Block B (z = -18.0 under racks!) AND out to the workstations!
     loops = [
-        {"id": "loop-a", "name": "Block A Under-Rack ↔ U-Pick Loop", "x0": -33.5, "z0": -18.2, "x1": -10.0, "z1": 13.0, "corner": 2.6},
-        {"id": "loop-b", "name": "Block B Under-Rack ↔ Outbound Loop", "x0": -2.0, "z0": -18.2, "x1": 21.5, "z1": 13.0, "corner": 2.6},
+        {"id": "loop-a", "name": "Block A Under-Rack ↔ U-Pick Loop", "x0": -33.5, "z0": -18.0, "x1": -10.0, "z1": 13.0, "corner": 2.6},
+        {"id": "loop-b", "name": "Block B Under-Rack ↔ Outbound Loop", "x0": -2.0, "z0": -18.0, "x1": 21.5, "z1": 13.0, "corner": 2.6},
     ]
 
     conveyors = [
@@ -575,7 +581,7 @@ def build_master_showroom_and_export_layout(
 
     dock_doors = [-20, -10, 0, 10, 20]
     chargers = [{"id": "CHG-1", "x": 38.0, "z": 28.5}, {"id": "CHG-2", "x": 44.0, "z": 28.5}]
-    acr_chargers = [{"id": "ACR-CHG-1", "x": -45.5, "z": -26.5}, {"id": "ACR-CHG-2", "x": 23.5, "z": -26.5}]
+    acr_chargers = [{"id": "ACR-CHG-1", "x": -45.5, "z": -24.5}, {"id": "ACR-CHG-2", "x": 23.5, "z": -24.5}]
     forklift_lanes = [
         {"id": "dock-north", "name": "North Dock Lane", "z": -15.0, "xStaging": 32.0, "xDock": 46.8},
         {"id": "dock-south", "name": "South Dock Lane", "z": 5.0, "xStaging": 32.0, "xDock": 46.8},
@@ -589,29 +595,47 @@ def build_master_showroom_and_export_layout(
         {"name": "Back", "pos": [-4, 14, -48], "target": [-4, 4.5, -6]},
     ]
 
-    # Populate SIM_MARKERS & Showroom Preview inside .blend for macOS Blender editing
     markers_col = ensure_collection("SIM_MARKERS")
     showroom_col = ensure_collection("00_Showroom_1to1_Scene")
 
-    # Hide kit template origins from viewport clutter (keep in file for editing)
     add_bevel_box("Master_Floor_Slab", (hall["x"] * 2, 0.2, hall["z"] * 2), (0, -0.1, 0), mats["slate"], showroom_col, bevel=0.0)
+
+    m_hall = add_empty("MARKER_HALL", (0, 0, 0), markers_col)
+    m_hall["half_x"] = float(hall["x"])
+    m_hall["half_z"] = float(hall["z"])
+    m_hall["wallH"] = float(hall["wallH"])
+    m_hall["rackHeight"] = float(rack_height)
+    m_hall["levels_json"] = json.dumps(levels)
 
     for row in rack_rows:
         m = add_empty(f"MARKER_RACK_{row['id']}", (row["x"], 0, row["z"]), markers_col)
-        m["levels"] = row["levels"]
-        m["length"] = row["length"]
+        m["id"] = row["id"]
+        m["block"] = row["block"]
+        m["levels"] = int(row["levels"])
+        m["length"] = float(row["length"])
+        m["slotsPerLevel"] = int(row["slotsPerLevel"])
 
     for i, aisle in enumerate(acr_aisles):
-        add_empty(f"MARKER_AISLE_{aisle['id']}", ((aisle["xMin"] + aisle["xMax"]) / 2, 0, aisle["z"]), markers_col)
+        cx = (aisle["xMin"] + aisle["xMax"]) / 2.0
+        m = add_empty(f"MARKER_AISLE_{aisle['id']}", (cx, 0, aisle["z"]), markers_col)
+        m["id"] = aisle["id"]
+        m["block"] = aisle["block"]
+        m["spanX"] = float(aisle["xMax"] - aisle["xMin"])
+        m["transferOffsetX"] = float(aisle["transferX"] - cx)
+        m["northRow"] = aisle["northRow"]
+        m["southRow"] = aisle["southRow"]
+
         inst = bpy.data.objects.new(f"Preview_ACR_{i+1:02d}", None)
         inst.instance_type = "COLLECTION"
         inst.instance_collection = kit_collections["acr"]
-        inst.location = bpos((aisle["xMin"] + aisle["xMax"]) / 2, 0, aisle["z"])
+        inst.location = bpos(cx, 0, aisle["z"])
         showroom_col.objects.link(inst)
 
-    st_map = {"loader": "haiport", "u-pick": "upick", "loop-out": "outbound"}
+    st_map = {"loader": "multitote", "u-pick": "upick", "loop-out": "outbound"}
     for st in stations:
-        add_empty(f"MARKER_STATION_{st['id']}", (st["x"], 0, st["z"]), markers_col)
+        m = add_empty(f"MARKER_STATION_{st['id']}", (st["x"], 0, st["z"]), markers_col)
+        for key in ("id", "kind", "name", "nameVi", "descEn", "descVi", "rate", "queue"):
+            m[key] = st[key]
         if st["kind"] in st_map:
             inst = bpy.data.objects.new(f"Preview_Station_{st['id']}", None)
             inst.instance_type = "COLLECTION"
@@ -619,19 +643,58 @@ def build_master_showroom_and_export_layout(
             inst.location = bpos(st["x"], 0, st["z"])
             showroom_col.objects.link(inst)
 
-    # Real Blender Cameras matching PRESETS
+    for lp in loops:
+        lx = (lp["x0"] + lp["x1"]) / 2.0
+        lz = (lp["z0"] + lp["z1"]) / 2.0
+        m = add_empty(f"MARKER_LOOP_{lp['id']}", (lx, 0, lz), markers_col)
+        m["id"] = lp["id"]
+        m["name"] = lp["name"]
+        m["sizeX"] = float(lp["x1"] - lp["x0"])
+        m["sizeZ"] = float(lp["z1"] - lp["z0"])
+        m["corner"] = float(lp["corner"])
+
+    for cv in conveyors:
+        pts = cv["points"]
+        cx = sum(p[0] for p in pts) / len(pts)
+        cz = sum(p[1] for p in pts) / len(pts)
+        m = add_empty(f"MARKER_CONVEYOR_{cv['id']}", (cx, 0, cz), markers_col)
+        m["id"] = cv["id"]
+        m["name"] = cv["name"]
+        m["relPoints_json"] = json.dumps([[round(p[0] - cx, 3), round(p[1] - cz, 3)] for p in pts])
+
+    for i, dz in enumerate(dock_doors):
+        add_empty(f"MARKER_DOCK_{i+1:02d}", (hall["x"], 0, dz), markers_col)
+
+    for ch in chargers:
+        m = add_empty(f"MARKER_CHG_{ch['id']}", (ch["x"], 0, ch["z"]), markers_col)
+        m["id"] = ch["id"]
+
+    for ach in acr_chargers:
+        m = add_empty(f"MARKER_ACR_CHG_{ach['id']}", (ach["x"], 0, ach["z"]), markers_col)
+        m["id"] = ach["id"]
+
+    for fl in forklift_lanes:
+        lx = (fl["xStaging"] + fl["xDock"]) / 2.0
+        m = add_empty(f"MARKER_FLT_LANE_{fl['id']}", (lx, 0, fl["z"]), markers_col)
+        m["id"] = fl["id"]
+        m["name"] = fl["name"]
+        m["spanX"] = float(fl["xDock"] - fl["xStaging"])
+
+    # 5 Blender Preset Cameras + editable Target Empties with Track-To constraints
     for p in presets:
+        tgt_emp = add_empty(f"CAM_TARGET_{p['name']}", tuple(p["target"]), markers_col)
         cam_data = bpy.data.cameras.new(f"CAM_{p['name']}")
         cam_data.lens = 38
         cam_obj = bpy.data.objects.new(f"CAM_{p['name']}", cam_data)
         cam_obj.location = bpos(*p["pos"])
-        direction = Vector(bpos(*p["target"])) - cam_obj.location
-        cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
         markers_col.objects.link(cam_obj)
+        track = cam_obj.constraints.new(type="TRACK_TO")
+        track.target = tgt_emp
+        track.track_axis = "TRACK_NEGATIVE_Z"
+        track.up_axis = "UP_Y"
         if p["name"] == "Overview":
             bpy.context.scene.camera = cam_obj
 
-    # Sun light inside .blend so opening Viewport Shading -> Material Preview / Rendered looks crisp
     sun_data = bpy.data.lights.new("Sun_Key", type="SUN")
     sun_data.energy = 3.2
     sun_obj = bpy.data.objects.new("Sun_Key", sun_data)
@@ -643,62 +706,47 @@ def build_master_showroom_and_export_layout(
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT), compress=True)
     print(f"  [BLEND] Saved master scene: {BLEND_OUT} ({BLEND_OUT.stat().st_size // 1024} KB)")
 
-    manifest = {
-        "generatedBy": "tools/blender_build_twin.py (Blender 4.x SIM_MARKERS)",
-        "hall": hall,
-        "levels": levels,
-        "rackHeight": rack_height,
-        "rackRows": rack_rows,
-        "acrAisles": acr_aisles,
-        "stations": stations,
-        "loops": loops,
-        "conveyors": conveyors,
-        "dockDoors": dock_doors,
-        "chargers": chargers,
-        "acrChargers": acr_chargers,
-        "forkliftLanes": forklift_lanes,
-        "presets": presets,
-    }
-    LAYOUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    LAYOUT_JSON.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"  [JSON] Exported layout manifest: {LAYOUT_JSON}")
-
 
 def main() -> None:
+    import sys
+
+    if BLEND_OUT.exists() and "--force-overwrite" not in sys.argv:
+        raise RuntimeError(
+            f"Refusing to overwrite existing master scene '{BLEND_OUT}'. "
+            "Run 'npm run pipeline:3d' (tools/blender_export_sync.py) to sync manual Blender edits, "
+            "or pass '-- --force-overwrite' ('npm run pipeline:rebuild') to rebuild from Python."
+        )
+
+    tools_dir = str(Path(__file__).resolve().parent)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from blender_export_sync import sync_from_open_blend
+
     print("Building 1:1 ASRS Factory Kit & Master Scene in Blender 4.x...")
     reset_scene()
     mats = create_materials()
 
     col_acr = build_acr_module(mats)
-    export_collection_glb(col_acr, "acr_robot_10m.glb")
-
     col_k50 = build_k50_module(mats)
-    export_collection_glb(col_k50, "k50_amr.glb")
-
-    col_hp = build_haiport_module(mats)
-    export_collection_glb(col_hp, "haiport_loader.glb")
-
+    col_mtl = build_multitote_module(mats)
     col_up = build_upick_module(mats)
-    export_collection_glb(col_up, "upick_station.glb")
-
     col_out = build_outbound_module(mats)
-    export_collection_glb(col_out, "outbound_dws_cell.glb")
+    build_chargers_module(mats)
 
-    col_chg_acr, col_chg_amr = build_chargers_module(mats)
-    export_collection_glb(col_chg_acr, "charger_acr.glb")
-    export_collection_glb(col_chg_amr, "charger_amr.glb")
-
-    build_master_showroom_and_export_layout(
+    build_master_showroom(
         mats,
         {
             "acr": col_acr,
             "k50": col_k50,
-            "haiport": col_hp,
+            "multitote": col_mtl,
             "upick": col_up,
             "outbound": col_out,
         },
     )
-    print("Blender 4.x pipeline completed successfully.")
+    # Export all 7 .glb kits + generated-layout.json through the exact same
+    # live-marker sync path used by `npm run pipeline:3d`.
+    sync_from_open_blend()
+    print("Blender 4.x parametric rebuild + sync completed successfully.")
 
 
 if __name__ == "__main__":

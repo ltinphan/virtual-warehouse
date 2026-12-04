@@ -14,7 +14,7 @@ const MODE_COLOR: Record<RobotMode, string> = {
 };
 
 /**
- * 10 m Twin-Mast 6-Tray Telescopic ACR loaded from `public/models/kit/acr_robot_10m.glb`
+ * 9.6 m Twin-Mast 6-Tray Telescopic ACR loaded from `public/models/kit/acr_robot_9m6.glb`
  * (authored in Blender 4.x from the parametric CAD spec) with live joint actuation.
  */
 function AcrUnit({ id }: { id: string }) {
@@ -24,7 +24,7 @@ function AcrUnit({ id }: { id: string }) {
   const selectedId = useUI((s) => (s.selection?.type === 'robot' ? s.selection.id : null));
   const isSelected = selectedId === id;
 
-  const kit = useBlenderKitClone('models/kit/acr_robot_10m.glb', ['ACR_Beacon'], quality !== 'low');
+  const kit = useBlenderKitClone('models/kit/acr_robot_9m6.glb', ['ACR_Beacon'], quality !== 'low');
 
   const rig = useMemo(() => {
     if (!kit) return null;
@@ -48,9 +48,10 @@ function AcrUnit({ id }: { id: string }) {
 
     if (!rig) return;
     if (rig.carriage) rig.carriage.position.y = r.liftY;
-    // 2-stage cascading telescopic fork extension (Stage 1 + Stage 2 = 1.17 m total reach)
-    if (rig.stage1) rig.stage1.position.x = r.forkExtend * 0.55;
-    if (rig.stage2) rig.stage2.position.x = r.forkExtend * 0.62;
+    // `r.forkExtend` is the signed metric reach to the target rack row center (e.g. +-1.70 m);
+    // Stage 1 (48%) + Stage 2 (52%) sum to 100% of `r.forkExtend` while maintaining rail overlap.
+    if (rig.stage1) rig.stage1.position.x = r.forkExtend * 0.48;
+    if (rig.stage2) rig.stage2.position.x = r.forkExtend * 0.52;
     if (rig.carriageTote) rig.carriageTote.visible = r.carriageHasTote;
     for (let i = 0; i < 6; i++) {
       const t = rig.trays[i];

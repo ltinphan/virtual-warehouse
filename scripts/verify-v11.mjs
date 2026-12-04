@@ -118,7 +118,7 @@ try {
 
   // --- 3. Rack geometry click opens the rack panel ---
   const pt = await page.evaluate(() =>
-    window.__vwProject ? window.__vwProject(-37, 9.2, -25.0) : null,
+    window.__vwProject ? window.__vwProject(-37, 9.2, -22.2) : null,
   );
   if (!pt) {
     check('rack geometry click opens rack panel', false, 'no __vwProject hook');

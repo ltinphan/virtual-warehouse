@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { sim } from '../sim/engine';
+import { PEAK_WAVE_BOOST, sim } from '../sim/engine';
 import { ACR_CHARGERS, CHARGERS, CONVEYORS, STATIONS, type Station as StationDef } from '../sim/layout';
 import { useUI } from '../sim/store';
 import { SimReadyRoboticArm, useBlenderKitClone } from './SimReadyModels';
@@ -57,15 +57,16 @@ function StationHitBox({ station, w = 5.5, h = 4.2, d = 4.6 }: { station: Statio
   );
 }
 
-/** WS1: Blender-modeled Simultaneous Multi-Tote Loader (`haiport_loader.glb`). */
+/** WS1: Blender-modeled Simultaneous 4-Tote Vertical Loader (`multi_tote_loader.glb`). */
 function LoaderStation({ station }: { station: StationDef }) {
   const quality = useUI((s) => s.quality);
-  const kit = useBlenderKitClone('models/kit/haiport_loader.glb', [], quality !== 'low');
-  const extractor = useMemo(() => kit?.getObjectByName('HaiPort_Extractor') ?? null, [kit]);
+  const kit = useBlenderKitClone('models/kit/multi_tote_loader.glb', [], quality !== 'low');
+  const extractor = useMemo(() => kit?.getObjectByName('MTL_Extractor') ?? null, [kit]);
 
   useFrame(({ clock }) => {
     if (extractor) {
-      extractor.position.y = 1.15 + Math.sin(clock.elapsedTime * 1.5) * 0.75 + 0.75;
+      // 4-tray carriage height span is 1.98 m (3*0.56 + 0.30); base y in [0.95, 2.25] keeps top <= 4.23 m (< 4.35 m cap)
+      extractor.position.y = 0.95 + (Math.sin(clock.elapsedTime * 1.5) * 0.5 + 0.5) * 1.3;
     }
   });
 
@@ -206,12 +207,12 @@ function Conveyor({ points }: { points: Array<[number, number]> }) {
   useFrame((_, dt) => {
     const g = parcels.current;
     if (!g) return;
-    const boost = performance.now() < sim.waveUntil ? 1.5 : 1.0;
+    const boost = performance.now() < sim.waveUntil ? PEAK_WAVE_BOOST : 1.0;
     progress.current = (progress.current + dt * 0.032 * simSpeed * boost) % 1;
     g.children.forEach((child, i) => {
       const u = (progress.current + i / g.children.length) % 1;
       const p = sampleLoop(points, u);
-      child.position.set(p.x, 1.08, p.z);
+      child.position.set(p.x, 1.07, p.z);
       child.rotation.y = p.angle;
     });
   });
@@ -231,7 +232,8 @@ function Conveyor({ points }: { points: Array<[number, number]> }) {
       <group ref={parcels}>
         {[0, 1, 2, 3, 4].map((i) => (
           <mesh key={i} castShadow material={i % 2 === 0 ? toteMat : cardboardMat}>
-            <boxGeometry args={[0.56, 0.34, 0.48]} />
+            {/* Unified 600 × 400 × 300 mm (0.60 × 0.30 × 0.40 m) container envelope */}
+            <boxGeometry args={[0.60, 0.30, 0.40]} />
           </mesh>
         ))}
       </group>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { getRobot, getUptimeSeconds, getWesMetrics, sim } from '../sim/engine';
+import { getRobot, getUptimeSeconds, getWesMetrics, PEAK_WAVE_BOOST, sim } from '../sim/engine';
 import { COPY } from '../sim/i18n';
 import { PRESETS, RACK_HEIGHT, RACK_ROWS, STATIONS, TOUR_STOPS, ZONES } from '../sim/layout';
 import { useUI, type Quality, type SimSpeed } from '../sim/store';
@@ -85,7 +85,7 @@ function RobotPanel({ id }: { id: string }) {
           ? '1 tote'
           : 'Empty'
         : snap.carriedTotes
-          ? '1 pallet (650 kg)'
+          ? '1 pallet'
           : 'Unloaded';
 
   return (
@@ -196,10 +196,10 @@ function StationPanel({ id }: { id: string }) {
 
   const now = performance.now();
   const waveActive = now < sim.waveUntil;
-  const boost = waveActive ? 1.35 : 1.0;
+  const boost = waveActive ? PEAK_WAVE_BOOST : 1.0;
   const throughput = Math.round(station.rate * boost + 4 * Math.sin(now / 12000));
   const queue = Math.max(0, Math.round(station.queue * boost + 2 * Math.sin(now / 8000 + 1)));
-  const processed = Math.floor(station.rate * (getUptimeSeconds() / 60)) + sim.completedOrders;
+  const processedTotes = Math.floor(station.rate * (getUptimeSeconds() / 60));
 
   const displayTitle =
     lang === 'vi' ? `${station.nameVi} (${station.name})` : station.name;
@@ -223,7 +223,9 @@ function StationPanel({ id }: { id: string }) {
         <dt>{copy.queue}</dt>
         <dd>{queue} orders</dd>
         <dt>{copy.processed}</dt>
-        <dd>{processed.toLocaleString()}</dd>
+        <dd>{processedTotes.toLocaleString()} totes</dd>
+        <dt>{copy.completedOrders}</dt>
+        <dd>{sim.completedOrders.toLocaleString()} batches</dd>
         <dt>{copy.baseRate}</dt>
         <dd>{station.rate} totes/min</dd>
       </dl>

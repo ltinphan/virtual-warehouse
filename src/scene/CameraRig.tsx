@@ -39,6 +39,17 @@ export function CameraRig() {
     };
   }, [preset, camera, controls]);
 
+  // Cancel scripted framing animation immediately when the user orbits/zooms manually
+  useEffect(() => {
+    if (!controls) return;
+    const ctrl = controls as unknown as THREE.EventDispatcher<{ start: object }>;
+    const onUserStart = () => {
+      anim.current = null;
+    };
+    ctrl.addEventListener('start', onUserStart);
+    return () => ctrl.removeEventListener('start', onUserStart);
+  }, [controls]);
+
   useFrame((_, dt) => {
     // 1. Follow-robot camera tracking (allows free user orbit while locking target to robot)
     if (followRobotId && controls) {
