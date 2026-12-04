@@ -1,0 +1,415 @@
+{
+  "generatedBy": "tools/blender_export_sync.py (live SIM_MARKERS from virtual_warehouse_master.blend)",
+  "hall": {
+    "x": 54.0,
+    "z": 35.0,
+    "wallH": 10.8
+  },
+  "levels": [
+    0.9,
+    2.0,
+    3.1,
+    4.2,
+    5.3,
+    6.4,
+    7.5,
+    8.6
+  ],
+  "rackHeight": 9.6,
+  "rackRows": [
+    {
+      "id": "A1",
+      "block": "A",
+      "x": -26.0,
+      "z": -22.2,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "A2",
+      "block": "A",
+      "x": -26.0,
+      "z": -18.8,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "A3",
+      "block": "A",
+      "x": -26.0,
+      "z": -15.4,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "A4",
+      "block": "A",
+      "x": -26.0,
+      "z": -12.0,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "B1",
+      "block": "B",
+      "x": 4.0,
+      "z": -22.2,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "B2",
+      "block": "B",
+      "x": 4.0,
+      "z": -18.8,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "B3",
+      "block": "B",
+      "x": 4.0,
+      "z": -15.4,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    },
+    {
+      "id": "B4",
+      "block": "B",
+      "x": 4.0,
+      "z": -12.0,
+      "length": 24.0,
+      "levels": 8,
+      "slotsPerLevel": 24
+    }
+  ],
+  "acrAisles": [
+    {
+      "id": "aisle-a1",
+      "block": "A",
+      "z": -20.5,
+      "xMin": -36.8,
+      "xMax": -15.2,
+      "transferX": -40.5,
+      "northRow": "A1",
+      "southRow": "A2"
+    },
+    {
+      "id": "aisle-a2",
+      "block": "A",
+      "z": -17.1,
+      "xMin": -36.8,
+      "xMax": -15.2,
+      "transferX": -40.5,
+      "northRow": "A2",
+      "southRow": "A3"
+    },
+    {
+      "id": "aisle-a3",
+      "block": "A",
+      "z": -13.7,
+      "xMin": -36.8,
+      "xMax": -15.2,
+      "transferX": -40.5,
+      "northRow": "A3",
+      "southRow": "A4"
+    },
+    {
+      "id": "aisle-b1",
+      "block": "B",
+      "z": -20.5,
+      "xMin": -6.8,
+      "xMax": 14.8,
+      "transferX": 18.5,
+      "northRow": "B1",
+      "southRow": "B2"
+    },
+    {
+      "id": "aisle-b2",
+      "block": "B",
+      "z": -17.1,
+      "xMin": -6.8,
+      "xMax": 14.8,
+      "transferX": 18.5,
+      "northRow": "B2",
+      "southRow": "B3"
+    },
+    {
+      "id": "aisle-b3",
+      "block": "B",
+      "z": -13.7,
+      "xMin": -6.8,
+      "xMax": 14.8,
+      "transferX": 18.5,
+      "northRow": "B3",
+      "southRow": "B4"
+    }
+  ],
+  "stations": [
+    {
+      "id": "WS1",
+      "kind": "loader",
+      "name": "Inbound Station",
+      "nameVi": "Tr\u1ea1m N\u1ea1p \u0110a Th\u00f9ng T\u1ef1 \u0110\u1ed9ng",
+      "descEn": "Simultaneous 4-tote vertical loader/unloader with safety light curtains",
+      "descVi": "Th\u00e1p n\u1ea1p/x\u1ea3 \u0111\u1ed3ng th\u1eddi 4 th\u00f9ng t\u1eeb ACR k\u00e8m r\u00e8m quang an to\u00e0n",
+      "x": -34.0,
+      "z": 19.0,
+      "rate": 76,
+      "queue": 9
+    },
+    {
+      "id": "WS3",
+      "kind": "u-pick",
+      "name": "U-Shaped Picking Station",
+      "nameVi": "Tr\u1ea1m Ch\u1ecdn H\u00e0ng Ch\u1eef U",
+      "descEn": "Ergonomic Goods-to-Person U-conveyor with Pick-to-Light & 12-slot Put-Wall",
+      "descVi": "B\u0103ng chuy\u1ec1n ch\u1eef U Goods-to-Person t\u00edch h\u1ee3p \u0111\u00e8n Pick-to-Light & Put-Wall 12 \u00f4",
+      "x": -10.0,
+      "z": 24.0,
+      "rate": 88,
+      "queue": 12
+    },
+    {
+      "id": "WS2",
+      "kind": "loop-out",
+      "name": "Outbound Station",
+      "nameVi": "Tr\u1ea1m Xu\u1ea5t Loop & C\u00e1nh Tay Robot",
+      "descEn": "High-volume loop conveyor with 5-sided DWS scanner & SimReady robotic arm",
+      "descVi": "B\u0103ng chuy\u1ec1n v\u00f2ng kh\u00e9p k\u00edn k\u00e8m c\u1ed5ng qu\u00e9t DWS & c\u00e1nh tay robot SimReady",
+      "x": 16.0,
+      "z": 24.0,
+      "rate": 104,
+      "queue": 15
+    },
+    {
+      "id": "WS4",
+      "kind": "pallet",
+      "name": "Pallet Staging Zone",
+      "nameVi": "B\u00e3i T\u1eadp K\u1ebft Pallet Dock",
+      "descEn": "Dock pallet staging lanes served by SimReady autonomous counterbalance forklifts",
+      "descVi": "L\u00e0n t\u1eadp k\u1ebft pallet xu\u1ea5t nh\u1eadp ph\u1ee5c v\u1ee5 b\u1edfi xe n\u00e2ng t\u1ef1 h\u00e0nh SimReady",
+      "x": 33.0,
+      "z": -5.0,
+      "rate": 36,
+      "queue": 5
+    }
+  ],
+  "loops": [
+    {
+      "id": "loop-a",
+      "name": "Block A Under-Rack \u2194 U-Pick Loop",
+      "x0": -33.5,
+      "z0": -18.0,
+      "x1": -10.0,
+      "z1": 13.0,
+      "corner": 2.6
+    },
+    {
+      "id": "loop-b",
+      "name": "Block B Under-Rack \u2194 Outbound Loop",
+      "x0": -2.0,
+      "z0": -18.0,
+      "x1": 21.5,
+      "z1": 13.0,
+      "corner": 2.6
+    }
+  ],
+  "conveyors": [
+    {
+      "id": "CV-IN",
+      "name": "Inbound Roller Line",
+      "points": [
+        [
+          -40.5,
+          16.5
+        ],
+        [
+          -26.5,
+          16.5
+        ],
+        [
+          -26.5,
+          18.2
+        ],
+        [
+          -40.5,
+          18.2
+        ]
+      ]
+    },
+    {
+      "id": "CV-U",
+      "name": "U-shaped Conveyor",
+      "points": [
+        [
+          -18.0,
+          17.5
+        ],
+        [
+          -2.0,
+          17.5
+        ],
+        [
+          -2.0,
+          22.0
+        ],
+        [
+          -14.0,
+          22.0
+        ],
+        [
+          -14.0,
+          19.6
+        ],
+        [
+          -18.0,
+          19.6
+        ]
+      ]
+    },
+    {
+      "id": "CV-L",
+      "name": "Loop Conveyor",
+      "points": [
+        [
+          7.0,
+          17.5
+        ],
+        [
+          25.0,
+          17.5
+        ],
+        [
+          25.0,
+          22.0
+        ],
+        [
+          7.0,
+          22.0
+        ]
+      ]
+    }
+  ],
+  "dockDoors": [
+    -20.0,
+    -10.0,
+    -0.0,
+    10.0,
+    20.0
+  ],
+  "chargers": [
+    {
+      "id": "CHG-1",
+      "x": 38.0,
+      "z": 28.5
+    },
+    {
+      "id": "CHG-2",
+      "x": 44.0,
+      "z": 28.5
+    }
+  ],
+  "acrChargers": [
+    {
+      "id": "ACR-CHG-1",
+      "x": -45.5,
+      "z": -24.5
+    },
+    {
+      "id": "ACR-CHG-2",
+      "x": 23.5,
+      "z": -24.5
+    }
+  ],
+  "forkliftLanes": [
+    {
+      "id": "dock-north",
+      "name": "North Dock Lane",
+      "z": -15.0,
+      "xStaging": 32.0,
+      "xDock": 46.8
+    },
+    {
+      "id": "dock-south",
+      "name": "South Dock Lane",
+      "z": 5.0,
+      "xStaging": 32.0,
+      "xDock": 46.8
+    }
+  ],
+  "presets": [
+    {
+      "name": "Overview",
+      "pos": [
+        48.0,
+        42.0,
+        56.0
+      ],
+      "target": [
+        -2.0,
+        1.5,
+        -2.0
+      ]
+    },
+    {
+      "name": "Front",
+      "pos": [
+        0.0,
+        9.5,
+        50.0
+      ],
+      "target": [
+        0.0,
+        4.0,
+        -4.0
+      ]
+    },
+    {
+      "name": "Left",
+      "pos": [
+        -50.0,
+        14.0,
+        4.0
+      ],
+      "target": [
+        -14.0,
+        4.5,
+        -8.0
+      ]
+    },
+    {
+      "name": "Right",
+      "pos": [
+        49.0,
+        14.0,
+        4.0
+      ],
+      "target": [
+        10.0,
+        4.0,
+        -4.0
+      ]
+    },
+    {
+      "name": "Back",
+      "pos": [
+        -4.0,
+        14.0,
+        -48.0
+      ],
+      "target": [
+        -4.0,
+        4.5,
+        -6.0
+      ]
+    }
+  ]
+}

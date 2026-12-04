@@ -292,16 +292,16 @@ export function makeHatchTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Tote geometry: body + a slightly larger lid, merged into one geometry
- * with per-vertex colours (lid darker) so a single InstancedMesh can tint
- * each tote via instance colours while the lid stays shaded.
+ * Standard 600 × 400 × 300 mm (0.60 × 0.30 × 0.40 m) ASRS tote geometry:
+ * body + upper stacking collar/lid merged into one geometry with per-vertex
+ * shading (lid darker) so a single InstancedMesh renders all rack totes.
  */
 export function makeToteGeometry(): THREE.BufferGeometry {
-  const body = new THREE.BoxGeometry(0.9, 0.5, 0.75);
-  body.translate(0, 0.25, 0);
+  const body = new THREE.BoxGeometry(0.58, 0.26, 0.38);
+  body.translate(0, 0.13, 0);
   paintVertices(body, 1.0);
-  const lid = new THREE.BoxGeometry(0.94, 0.08, 0.79);
-  lid.translate(0, 0.54, 0);
+  const lid = new THREE.BoxGeometry(0.60, 0.04, 0.40);
+  lid.translate(0, 0.28, 0);
   paintVertices(lid, 0.62);
   const merged = mergeGeometries([body, lid]);
   body.dispose();

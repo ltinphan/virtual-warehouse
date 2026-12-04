@@ -9,7 +9,7 @@
  * Run: npm run measure   (runs `npm run build` first)
  */
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -50,14 +50,20 @@ const errors = [];
 let result;
 try {
   await waitForServer(URL);
-  // Use the Chromium already on disk (rev 1243) — `npx playwright install
-  // chromium` for v1255 fails to download in this VM.
-  const executablePath =
-    process.env.CHROMIUM_PATH ||
-    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`;
+  const executablePath = [
+    process.env.CHROMIUM_PATH,
+    '/opt/ms-playwright/chromium-1255/chrome-linux64/chrome',
+    '/usr/bin/google-chrome',
+    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`,
+  ]
+    .filter(Boolean)
+    .find((p) => existsSync(p));
   const browser = await chromium.launch({
     executablePath,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+    args:
+      process.platform === 'linux'
+        ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
+        : [],
   });
   const page = await browser.newPage({ viewport: { width: VP_W, height: VP_H } });
   page.on('console', (m) => {

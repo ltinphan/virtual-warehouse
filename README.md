@@ -1,97 +1,59 @@
-# Virtual Warehouse
+# Virtual Warehouse — 1:1 CAD + Blender + Web ASRS Digital Twin
 
-Interactive 3D virtual warehouse with autonomous mobile robots, built with
-Vite + React 19 + TypeScript + React Three Fiber + three.js.
+Interactive 3D Automated Storage & Retrieval System (ASRS) virtual warehouse built on a **3-layer engineering pipeline**:
 
-Clean-room rebuild **inspired by the virtual-warehouse concept** (an
-interactive 3D warehouse you can orbit, with robots moving inside). No code,
-3D model, texture, text or logo was taken from HAI Robotics or any other
-vendor — all geometry is procedural and original, all textures are
-canvas-generated, and the robots are generic AMRs.
+1. **Layer 1 — Parametric Mechanical CAD (`cad/exports/*.step`)**:
+   Exact millimeter ISO 10303-21 NURBS B-Rep solid assemblies generated with OpenCASCADE (`cad/generate_cad_step.py`) — ready to open and customize in **Solidcraft / SolidWorks / Fusion 360 / FreeCAD / Onshape** on macOS.
+2. **Layer 2 — Blender 4.x Master Studio (`blender/virtual_warehouse_master.blend`)**:
+   Beveled CAD look-dev, Principled BSDF PBR materials, named articulated rig hierarchies (`ACR_Lift_Carriage`, `ACR_Fork_Stage1/2`, `K50_Lift_Deck`, `MTL_Extractor`, `UPick_Light_Strip`), 5 Blender preset cameras (with `Track-To` target Empties), and `SIM_MARKERS` synced non-destructively via `tools/blender_export_sync.py` to `public/models/kit/*.glb` (Meshopt-compressed, `100.5 KB` / `98.1 KiB` total across 7 `.glb` files) + `src/sim/generated-layout.json`.
+3. **Layer 3 — Web Digital Twin Simulator (`Vite 8 + React 19 + TypeScript + React Three Fiber + Three.js + Zustand`)**:
+   Loads the Blender `.glb` kit + NVIDIA SimReady industrial assets + `generated-layout.json` with ACES Filmic tone mapping, PMREM `RoomEnvironment` reflections, instanced 8-level high-bay racks, substepped shared-clock simulation, live 2D ESS minimap, Follow Camera, and `EN | VI` localization.
 
-## What it shows
+---
 
-- Warehouse hall with a stained concrete floor, wall panels, steel columns
-  and roof trusses, rows of emissive ceiling light panels, warm key light
-  with soft shadows, and a PMREM room environment for PBR reflections.
-- Two rack blocks (6 rows × 4 levels) with instanced totes in muted colours
-  with lids, painted-steel frames and safety-yellow end protectors.
-- Loading dock with 5 numbered sectional doors, bumpers and levelers, 5
-  white box trucks (plain trailers, no livery) and shrink-wrapped pallets.
-- Workstation row: Inbound / Outbound / Packing stations, a U-shaped
-  conveyor and a loop conveyor with moving parcels, 2 charging pads.
-- 8 AMRs driving one-way loop routes (they never pass through each other),
-  with battery drain, trips to the charger, and charging.
-- Orbit + zoom + pan, preset views (Overview / Front / Left / Right / Back)
-  with smooth camera flights, blue pill hotspot labels (toggleable,
-  clickable), a 5-stop guided tour ("Video Guide") with captions and
-  Prev/Next/dots/auto-advance, and a docked side panel — click a robot,
-  rack or station (or its label, or a `?select=` deep link) for live info:
-  robot status/task/battery/speed/route/uptime, rack fill/stored units,
-  station throughput/queue.
-- Live FPS / draw-call / triangle readout and High/Medium/Low quality tiers
-  (pixel ratio, shadows, tote count) for integrated GPUs and phones.
+## Layout & Equipment (`108 m × 70 m × 10.8 m`)
 
-## Run it
+- **High-Bay ASRS Storage (8 Levels · 9.6 m · 1,536 Bays)**:
+  - 8 narrow-aisle rows (`A1–A4`, `B1–B4`, `3.40 m` center pitch, `1.45 m` frame depth) × 8 levels (`0.90 m – 8.60 m`) × 24 bays with unobstructed `0.90 m` ground clearance so low-profile K50 AMRs pass directly underneath the racks.
+  - Unified `600 × 400 × 300 mm` (`0.60 × 0.30 × 0.40 m`) tote envelope across CAD, Blender, racks, and conveyors.
+- **3-Tier Collaborative Robot Fleet (12 Units)**:
+  - **6 Twin-Mast 9.6 m Telescopic ACRs (`ACR-01..06`, `acr_robot_9m6.glb`)**: 2-stage cascading telescopic fork (`1.70 m` reach into neighboring rack rows) + 6 onboard tote buffer trays picking across all 8 rack levels.
+  - **4 Under-Rack K50 Shuttle AMRs (`AMR-01..04`, `k50_amr.glb`)**: Low-profile (`0.26 m`) shuttle AMRs traveling under the racks to feed totes to workstations, with automatic inductive charging.
+  - **2 Autonomous Counterbalance Forklifts (`FLT-01..02`, SimReady `forklift.glb`)**: Shuttling palletized cargo between the 5 numbered dock bays and staging lanes.
+- **4 Automated Workstations**:
+  - `WS1` — **Simultaneous 4-Tote Vertical Loader** (`multi_tote_loader.glb`) with safety fencing and steel induction rollers.
+  - `WS3` — **Ergonomic U-Shaped Goods-to-Person Station** (`upick_station.glb`) with Pick-to-Light gantry, HMI console, and 12-cubby Order Put-Wall.
+  - `WS2` — **Outbound Loop Conveyor, 5-Sided DWS Vision Tunnel & SimReady 6-Axis Robotic Arm** (`outbound_dws_cell.glb` + `robot_arm.glb`).
+  - `WS4` — **5-Bay Freight Dock & Pallet Staging** with levelers, bumpers, plain ribbed aluminum trailers, shrink-wrapped pallets, and SimReady pallet jacks (`pallet_jack.glb`).
 
-```sh
+---
+
+## Run, Build, Verify & Measure
+
+```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # typecheck + production build into dist/
-npm run preview  # serve the production build on :4173
-npm run verify:v11  # headless Playwright click checks (panels, labels, tour)
+npm run dev                 # Start interactive Vite dev server
+npm run build               # TypeScript check (tsc --noEmit) + production Vite build
+npm run preview             # Serve production build on :4173
+npm run verify:v2           # Run 21-check Playwright end-to-end verification suite
+npm run verify:v11          # Run 18-check Playwright click/tour/deep-link regression suite
+npm run measure             # Headless performance & triangle/draw-call benchmark (see docs/measurements.md)
 ```
 
-## Measure performance
+### Edit 3D Models in Solidcraft / CAD or Blender on macOS
 
-```sh
-npm run measure                   # builds, serves, loads the page headless,
-                                  # samples FPS/draw calls/triangles, screenshots
-```
+- **CAD (`.step`)**: Open any mechanical assembly in `cad/exports/*.step` (`acr_9m6_assembly.step`, `k50_underrack_amr.step`, `asrs_double_deep_rack_bay.step`, `multitote_loader.step`, `upick_gtp_workstation.step`, `asrs_ribbed_tote_600x400.step`).
+- **Blender (`.blend`)**: Open `blender/virtual_warehouse_master.blend` in Blender 4.x (`/Applications/Blender.app`), edit meshes, materials, cameras, or `SIM_MARKERS`, and save.
+- **Sync vs. Rebuild**:
+  ```bash
+  npm run pipeline:3d       # Non-destructive sync: exports your edited .blend + SIM_MARKERS -> .glb + JSON
+  npm run pipeline:rebuild  # Parametric rebuild: regenerates .STEP + master .blend from Python (--force-overwrite)
+  ```
+  See [cad/README.md](./cad/README.md) and [docs/measurements.md](./docs/measurements.md) for full details.
 
-Uses the Chromium already on disk (rev 1243) — `npx playwright install
-chromium` fails to download in this VM; override with `CHROMIUM_PATH` if
-your Chromium lives elsewhere. `MEASURE_QUALITY=low MEASURE_VP=800x500`
-measures a different tier/viewport.
+---
 
-Measured on this machine (see `docs/measurements.md` when present): the
-script prints FPS, draw calls, triangles, bundle size and time to first
-render. Target: 60 FPS on an ordinary laptop, first render under 2 s on
-localhost.
+## Clean-Room & Third-Party 3D Asset Attribution (CC BY 4.0)
 
-## Stack notes
-
-- Same major versions as `ltinphan/env-twin` (React 19, R3F 9, three 0.187,
-  Vite 8, zustand 5) so code and patterns can move between the two repos.
-- Simulation is a 100 ms tick in plain TypeScript (`src/sim/engine.ts`);
-  no Rust/WASM in v1 — the scene is light enough that the render loop, not
-  the sim, is the bottleneck.
-- Performance comes from instancing (one draw call for all ~1,200 totes and
-  one for all rack frames), procedural low-poly geometry (no downloaded
-  models), capped pixel ratio, and quality tiers that cut shadows and tote
-  count on weak GPUs.
-- Bundle is split with Rolldown `advancedChunks`: app code (~44 kB) separate
-  from `vendor-three` (~763 kB) and `vendor-r3f` (~402 kB), so app-only
-  deploys don't invalidate the vendor chunks.
-- Hotspot pills render through drei Html into a fixed portal layer
-  (`src/sim/portal.ts`, rendered by App before the Canvas) — drei Html's
-  default portal target switches mid-mount and randomly drops one portal;
-  the fixed layer mounts every portal exactly once (see
-  `docs/measurements.md`, v1.1 notes).
-
-## Layout
-
-- `src/sim/layout.ts` — hall dimensions, racks, stations, loops, presets,
-  tour stops.
-- `src/sim/engine.ts` — AMR simulation (loops, battery, charging).
-- `src/sim/store.ts` — UI state (quality, labels, selection, camera, stats,
-  tour).
-- `src/sim/portal.ts` — stable DOM target for the hotspot pills.
-- `src/scene/` — WarehouseScene, Racks, Dock, Stations, Amrs, Hotspots,
-  CameraRig, StatsProbe, DebugProbe (screen-projection test hooks).
-- `src/ui/Hud.tsx` — top bar, view presets, side panel, tour bar, stats chip.
-- `scripts/measure.mjs` — headless FPS/draw-call measurement with Playwright.
-- `scripts/verify-v11.mjs` — headless click checks (18 checks: panels,
-  labels, tour manual nav with `?tourManual=1`, tour auto-advance).
-- `scripts/shot-v12.mjs` — v1.2 screenshots (overview, dock close-up,
-  rack close-up via the `__vwFlyTo` test hook).
+- **Clean-room implementation:** All TypeScript/Python simulation code, procedural textures, parametric CAD `.step` assemblies (`cad/exports/`), the master Blender scene (`blender/virtual_warehouse_master.blend`), and the 7 modular `.glb` kits (`public/models/kit/`) are original clean-room works authored from scratch for this repository. No code, 3D model, texture, text, product name, or logo was taken from any proprietary vendor showcase.
+- **NVIDIA SimReady Assets:** Models in `public/models/simready/` (`forklift.glb` / `vehicle_forklift_blue_a01`, `robot_arm.glb` / `robotic_system_arm_b01`, `pallet_jack.glb` / `palletJack_lowProfile_a01`) are sourced from **NVIDIA SimReady Assets** ([`nvidia/simready-assets`](https://huggingface.co/datasets/nvidia/simready-assets), [`nvidia/simready-central-library`](https://huggingface.co/datasets/nvidia/simready-central-library), [`nvidia/PhysicalAI-SimReady-Warehouse-01`](https://huggingface.co/datasets/nvidia/PhysicalAI-SimReady-Warehouse-01)) via [`codepawl/simready-glb`](https://huggingface.co/datasets/codepawl/simready-glb) under the **[Creative Commons Attribution 4.0 International License (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)**. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for full details.

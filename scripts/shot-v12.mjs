@@ -8,6 +8,7 @@
  * Run: node scripts/shot-v12.mjs   (builds first: npm run build)
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -40,12 +41,20 @@ const preview = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--stri
 
 try {
   await waitForServer(`${BASE}/`);
-  const executablePath =
-    process.env.CHROMIUM_PATH ||
-    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`;
+  const executablePath = [
+    process.env.CHROMIUM_PATH,
+    '/opt/ms-playwright/chromium-1255/chrome-linux64/chrome',
+    '/usr/bin/google-chrome',
+    `${process.env.HOME}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`,
+  ]
+    .filter(Boolean)
+    .find((p) => existsSync(p));
   const browser = await chromium.launch({
     executablePath,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+    args:
+      process.platform === 'linux'
+        ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
+        : [],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
