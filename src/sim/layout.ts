@@ -1,6 +1,6 @@
 /**
  * Warehouse layout loaded directly from `generated-layout.json` (exported from
- * `SIM_MARKERS` in `blender/virtual_warehouse_master.blend` by `tools/blender_build_twin.py`).
+ * `SIM_MARKERS` in `blender/virtual_warehouse_master.blend` by `tools/blender_export_sync.py`).
  * Single source of truth between the 3D Blender/CAD scene and the Web Simulator.
  */
 import generated from './generated-layout.json';

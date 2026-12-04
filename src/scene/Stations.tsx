@@ -63,10 +63,11 @@ function LoaderStation({ station }: { station: StationDef }) {
   const kit = useBlenderKitClone('models/kit/multi_tote_loader.glb', [], quality !== 'low');
   const extractor = useMemo(() => kit?.getObjectByName('MTL_Extractor') ?? null, [kit]);
 
-  useFrame(({ clock }) => {
+  // Driven by the sim clock so the extractor freezes while the sim is paused.
+  useFrame(() => {
     if (extractor) {
       // 4-tray carriage height span is 1.98 m (3*0.56 + 0.30); base y in [0.95, 2.25] keeps top <= 4.23 m (< 4.35 m cap)
-      extractor.position.y = 0.95 + (Math.sin(clock.elapsedTime * 1.5) * 0.5 + 0.5) * 1.3;
+      extractor.position.y = 0.95 + (Math.sin(sim.simClockSec * 1.5) * 0.5 + 0.5) * 1.3;
     }
   });
 
@@ -87,10 +88,11 @@ function UPickingStation({ station }: { station: StationDef }) {
     [kit],
   );
 
-  useFrame(({ clock }) => {
+  // Driven by the sim clock so the lamps freeze while the sim is paused.
+  useFrame(() => {
     if (lightStrip && (lightStrip.material as THREE.MeshStandardMaterial).emissiveIntensity !== undefined) {
       (lightStrip.material as THREE.MeshStandardMaterial).emissiveIntensity =
-        1.0 + 0.65 * Math.sin(clock.elapsedTime * 3.5);
+        1.0 + 0.65 * Math.sin(sim.simClockSec * 3.5);
     }
   });
 
@@ -113,9 +115,10 @@ function OutboundLoopStation({ station }: { station: StationDef }) {
     [cardboardTex],
   );
 
-  useFrame(({ clock }) => {
+  // Driven by the sim clock so the arm freezes while the sim is paused.
+  useFrame(() => {
     if (armTurret.current) {
-      armTurret.current.rotation.y = Math.sin(clock.elapsedTime * 1.15) * 0.85;
+      armTurret.current.rotation.y = Math.sin(sim.simClockSec * 1.15) * 0.85;
     }
   });
 

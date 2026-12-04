@@ -197,9 +197,12 @@ function StationPanel({ id }: { id: string }) {
   const now = performance.now();
   const waveActive = now < sim.waveUntil;
   const boost = waveActive ? PEAK_WAVE_BOOST : 1.0;
-  const throughput = Math.round(station.rate * boost + 4 * Math.sin(now / 12000));
-  const queue = Math.max(0, Math.round(station.queue * boost + 2 * Math.sin(now / 8000 + 1)));
-  const processedTotes = Math.floor(station.rate * (getUptimeSeconds() / 60));
+  // Fluctuation terms run on the sim clock so they freeze while paused
+  // (simClockSec is seconds; ×1000 keeps the original ms-scale sine periods).
+  const simNowMs = sim.simClockSec * 1000;
+  const throughput = Math.round(station.rate * boost + 4 * Math.sin(simNowMs / 12000));
+  const queue = Math.max(0, Math.round(station.queue * boost + 2 * Math.sin(simNowMs / 8000 + 1)));
+  const processedTotes = Math.floor(station.rate * (sim.simClockSec / 60));
 
   const displayTitle =
     lang === 'vi' ? `${station.nameVi} (${station.name})` : station.name;
