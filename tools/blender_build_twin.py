@@ -559,12 +559,24 @@ def build_master_showroom(
             "kind": "pallet",
             "name": "Pallet Staging Zone",
             "nameVi": "Bãi Tập Kết Pallet Dock",
-            "descEn": "Dock pallet staging lanes served by SimReady autonomous counterbalance forklifts",
-            "descVi": "Làn tập kết pallet xuất nhập phục vụ bởi xe nâng tự hành SimReady",
+            "descEn": "Dock pallet staging lanes served by autonomous stacker AGVs and forklifts",
+            "descVi": "Làn tập kết pallet xuất nhập phục vụ bởi xe nâng tự hành AGV & forklift",
             "x": 33.0,
             "z": -5.0,
             "rate": 36,
             "queue": 5,
+        },
+        {
+            "id": "WS5",
+            "kind": "shuttle-block",
+            "name": "4-Way Shuttle Block C",
+            "nameVi": "Khối Kệ Shuttle 4 Hướng C",
+            "descEn": "4-level high-density Euro pallet block (240 slots) with vertical lifter & dual 4-way shuttles",
+            "descVi": "Khối kệ pallet mật độ cao 4 tầng (240 ô) có thang nâng đứng & 2 xe con thoi 4 hướng",
+            "x": -8.0,
+            "z": -28.8,
+            "rate": 52,
+            "queue": 7,
         },
     ]
 
@@ -679,6 +691,17 @@ def build_master_showroom(
         m["id"] = fl["id"]
         m["name"] = fl["name"]
         m["spanX"] = float(fl["xDock"] - fl["xStaging"])
+
+    # Block C: 4-Way Shuttle High-Density Pallet Storage + Vertical Pallet Lifter
+    sb = add_empty("MARKER_SHUTTLE_BLOCK_C", (-8.0, 0.0, -28.8), markers_col)
+    sb["id"] = "C"
+    sb["cols"] = 12
+    sb["lanes"] = 5
+    sb["colPitch"] = 2.0
+    sb["lanePitch"] = 1.4
+    sb["levels_json"] = json.dumps([0.25, 1.85, 3.45, 5.05])
+    sb["lifterX"] = 5.6
+    sb["rackHeight"] = 6.4
 
     # 5 Blender Preset Cameras + editable Target Empties with Track-To constraints
     for p in presets:

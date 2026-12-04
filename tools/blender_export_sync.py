@@ -244,6 +244,23 @@ def extract_layout_manifest_from_scene() -> dict:
             target = list(three_from_blender(cam_obj.matrix_world.translation + fwd))
         presets.append({"name": pname, "pos": pos, "target": target})
 
+    shuttle_block = None
+    sb_obj = objs.get("MARKER_SHUTTLE_BLOCK_C")
+    if sb_obj is not None:
+        sbx, _, sbz = three_from_blender(sb_obj.matrix_world.translation)
+        shuttle_block = {
+            "id": str(sb_obj.get("id", "C")),
+            "x": sbx,
+            "z": sbz,
+            "cols": int(sb_obj.get("cols", 12)),
+            "lanes": int(sb_obj.get("lanes", 5)),
+            "colPitch": float(sb_obj.get("colPitch", 2.0)),
+            "lanePitch": float(sb_obj.get("lanePitch", 1.4)),
+            "levels": [float(v) for v in json.loads(str(sb_obj.get("levels_json", "[0.25,1.85,3.45,5.05]")))],
+            "lifterX": float(sb_obj.get("lifterX", 5.6)),
+            "rackHeight": float(sb_obj.get("rackHeight", 6.4)),
+        }
+
     return {
         "generatedBy": "tools/blender_export_sync.py (live SIM_MARKERS from virtual_warehouse_master.blend)",
         "hall": hall,
@@ -258,6 +275,7 @@ def extract_layout_manifest_from_scene() -> dict:
         "chargers": chargers,
         "acrChargers": acr_chargers,
         "forkliftLanes": forklift_lanes,
+        "shuttleBlock": shuttle_block,
         "presets": presets,
     }
 

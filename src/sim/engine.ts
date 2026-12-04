@@ -1,8 +1,9 @@
 /**
  * Shared-clock discrete + frame-interpolated ASRS simulation engine:
- *  - 6 Twin-Mast 9.6 m Telescopic ACRs (ACR-01..06, 6-tote buffer, 8-level reach)
- *  - 4 Under-Rack K50 Shuttle AMRs (AMR-01..04, passing under 0.90 m bottom shelf)
- *  - 2 Autonomous SimReady Counterbalance Forklifts (FLT-01..02)
+ *  - 6 Twin-Mast 9.6 m Telescopic CTU/ACRs (ACR-01..06, 6-tote buffer, 8-level reach)
+ *  - 4 Under-Rack Latent AMRs (AMR-01..04, passing under 0.90 m bottom shelf)
+ *  - 2 Autonomous Forklift AGVs (FLT-01 stacker AGV + FLT-02 SimReady counterbalance)
+ *  - 2 Autonomous 4-Way Pallet Shuttles (SHL-01..02 on Block C 4-level pallet rails)
  */
 import * as THREE from 'three';
 import {
@@ -13,6 +14,7 @@ import {
   LEVELS,
   LOOPS,
   RACK_ROWS,
+  SHUTTLE_BLOCK,
   type AcrAisle,
   type Loop,
 } from './layout';
@@ -20,7 +22,7 @@ import {
 /** Shared speed/rate multiplier applied across robots, conveyors, and stations during a Peak Wave. */
 export const PEAK_WAVE_BOOST = 1.38;
 
-export type RobotKind = 'acr' | 'amr' | 'forklift';
+export type RobotKind = 'acr' | 'amr' | 'forklift' | 'shuttle';
 export type RobotMode = 'route' | 'toCharger' | 'charging' | 'toRoute';
 export type AcrPhase =
   | 'toBay'
@@ -31,6 +33,13 @@ export type AcrPhase =
   | 'toTransfer'
   | 'unloading';
 export type ForkliftPhase = 'toDock' | 'pickingPallet' | 'toStaging' | 'droppingPallet';
+export type ShuttlePhase =
+  | 'toColumn'
+  | 'enteringLane'
+  | 'liftingPallet'
+  | 'exitingLane'
+  | 'toLifter'
+  | 'droppingAtLifter';
 
 export interface RobotState {
   id: string;
@@ -59,9 +68,12 @@ export interface RobotState {
   maxTotes: number;
   acrPhase: AcrPhase;
   fltPhase: ForkliftPhase;
+  shuttlePhase: ShuttlePhase;
+  shuttleY: number;
   aisleIndex: number;
   laneIndex: number;
   targetX: number;
+  targetZ: number;
   phaseTimer: number;
   pickCounter: number;
   from: THREE.Vector3;
@@ -84,7 +96,9 @@ export interface WesMetrics {
   waveRemainingSec: number;
 }
 
-const TOTAL_BAYS = RACK_ROWS.reduce((acc, r) => acc + r.levels * r.slotsPerLevel, 0);
+const TOTAL_BAYS =
+  RACK_ROWS.reduce((acc, r) => acc + r.levels * r.slotsPerLevel, 0) +
+  SHUTTLE_BLOCK.cols * SHUTTLE_BLOCK.lanes * SHUTTLE_BLOCK.levels.length;
 
 function roundedRectCurve(loop: Loop, y: number): THREE.CatmullRomCurve3 {
   const { x0, z0, x1, z1, corner: r } = loop;
@@ -164,6 +178,8 @@ export interface Sim {
   simClockSec: number;
   /** Accumulated simulation time weighted by Peak Wave boost, driving station machinery & conveyors */
   boostedClockSec: number;
+  /** Live elevation (m) of the Block C Vertical Pallet Lifter carriage */
+  lifterY: number;
   tick: (dt: number, now: number) => void;
   triggerPeakWave: () => void;
 }
@@ -221,8 +237,8 @@ function createSim(): Sim {
     robots.push({
       id: `ACR-${String(i + 1).padStart(2, '0')}`,
       kind: 'acr',
-      modelName: '9.6 m Twin-Mast Telescopic ACR · 6-Tray Buffer',
-      assetSource: 'CAD (.STEP) + Blender 4.x Beveled PBR Kit (acr_robot_9m6.glb)',
+      modelName: '9.6 m Twin-Mast Telescopic CTU/ACR · 6-Tray Buffer',
+      assetSource: 'Sculpted CTU Chassis + Blender 4.x Articulated 9.6 m Rig (ctu_acr.glb)',
       zoneName: `High-Bay Block ${aisle.block} · Aisle ${(i % 3) + 1}`,
       zoneNameVi: `Kệ 8 tầng Khối ${aisle.block} · Lối đi ${(i % 3) + 1}`,
       loopId: aisle.id,
@@ -245,9 +261,12 @@ function createSim(): Sim {
       maxTotes: 6,
       acrPhase: phase,
       fltPhase: 'toDock',
+      shuttlePhase: 'toColumn',
+      shuttleY: 0,
       aisleIndex: i,
       laneIndex: 0,
       targetX,
+      targetZ: startZ,
       phaseTimer: 0.25,
       pickCounter: i + 2,
       from: new THREE.Vector3(),
@@ -259,7 +278,7 @@ function createSim(): Sim {
     });
   }
 
-  // 2. Four Under-Rack K50 Shuttle AMRs (AMR-01 .. AMR-04)
+  // 2. Four Under-Rack Latent Shuttle AMRs (AMR-01 .. AMR-04)
   for (let i = 0; i < 4; i++) {
     const loop = LOOPS[i < 2 ? 0 : 1];
     const u = ((i % 2) + 0.35) / 2;
@@ -270,8 +289,8 @@ function createSim(): Sim {
     robots.push({
       id: `AMR-${String(i + 1).padStart(2, '0')}`,
       kind: 'amr',
-      modelName: 'K50 Under-Rack Shuttle AMR · 0.26 m Low-Profile',
-      assetSource: 'CAD (.STEP) + Blender 4.x PBR Kit (k50_amr.glb)',
+      modelName: 'Under-Rack Latent AMR · 0.26 m Low-Profile',
+      assetSource: 'Sculpted Latent AGV + Blender 4.x Lift-Deck Rig (latent_amr.glb)',
       zoneName: isWest ? 'Block A Under-Rack ↔ U-Pick' : 'Block B Under-Rack ↔ Outbound',
       zoneNameVi: isWest ? 'Gầm Kệ A ↔ Trạm chữ U' : 'Gầm Kệ B ↔ Trạm Xuất Loop',
       loopId: loop.id,
@@ -281,9 +300,9 @@ function createSim(): Sim {
       mode: 'route',
       pos: pos.clone(),
       heading: Math.atan2(tan.x, tan.z),
-      task: isWest ? 'Under-rack tote shuttle to U-Pick' : 'Under-rack tote feed to Outbound',
-      taskVi: isWest ? 'Xuyên gầm kệ cấp thùng ra Trạm chữ U' : 'Xuyên gầm kệ cấp thùng ra Loop',
-      phaseLabel: u < 0.56 ? 'Loaded · Turntable raised' : 'Under-rack return leg',
+      task: isWest ? 'Under-rack tote shuttle to U-Pick' : 'Under-rack pod feed to Outbound',
+      taskVi: isWest ? 'Xuyên gầm kệ cấp thùng ra Trạm chữ U' : 'Xuyên gầm kệ kéo giá hàng ra Loop',
+      phaseLabel: u < 0.56 ? 'Loaded · Lift deck raised' : 'Under-rack return leg',
       phaseLabelVi: u < 0.56 ? 'Có tải · Đã nâng mâm' : 'Chui gầm kệ quay về',
       liftY: 0.26,
       targetLevel: 0,
@@ -294,9 +313,12 @@ function createSim(): Sim {
       maxTotes: 1,
       acrPhase: 'toBay',
       fltPhase: 'toDock',
+      shuttlePhase: 'toColumn',
+      shuttleY: 0,
       aisleIndex: 0,
       laneIndex: 0,
       targetX: 0,
+      targetZ: 0,
       phaseTimer: 0,
       pickCounter: 0,
       from: new THREE.Vector3(),
@@ -308,7 +330,7 @@ function createSim(): Sim {
     });
   }
 
-  // 3. Two Autonomous SimReady Forklifts (FLT-01 .. FLT-02)
+  // 3. Two Autonomous Forklifts (FLT-01 Stacker AGV + FLT-02 SimReady Counterbalance)
   for (let i = 0; i < 2; i++) {
     const lane = FORKLIFT_LANES[i];
     const startX = i === 0 ? 37.5 : 42.5;
@@ -316,8 +338,14 @@ function createSim(): Sim {
     robots.push({
       id: `FLT-${String(i + 1).padStart(2, '0')}`,
       kind: 'forklift',
-      modelName: 'Autonomous Counterbalance Forklift · SimReady',
-      assetSource: 'NVIDIA SimReady CC-BY-4.0 (vehicle_forklift_blue_a01)',
+      modelName:
+        i === 0
+          ? 'Autonomous Stacker Forklift AGV · Unmanned'
+          : 'Autonomous Counterbalance Forklift · SimReady',
+      assetSource:
+        i === 0
+          ? 'Sculpted Forklift AGV + Blender 4.x Fork Rig (forklift_agv.glb)'
+          : 'NVIDIA SimReady CC-BY-4.0 (vehicle_forklift_blue_a01)',
       zoneName: lane.name,
       zoneNameVi: i === 0 ? 'Hành lang Dock Bắc' : 'Hành lang Dock Nam',
       loopId: lane.id,
@@ -340,11 +368,70 @@ function createSim(): Sim {
       maxTotes: 1,
       acrPhase: 'toBay',
       fltPhase: startPhase,
+      shuttlePhase: 'toColumn',
+      shuttleY: 0,
       aisleIndex: 0,
       laneIndex: i,
       targetX: startPhase === 'toDock' ? lane.xDock : lane.xStaging,
+      targetZ: lane.z,
       phaseTimer: 0,
       pickCounter: 0,
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      divertT: 0,
+      divertDur: 1,
+      resumeU: 0,
+      chargerIndex: i,
+    });
+  }
+
+  // 4. Two Autonomous 4-Way Pallet Shuttles (SHL-01 .. SHL-02) on High-Density Block C
+  const sb = SHUTTLE_BLOCK;
+  const colX = (colIdx: number) => sb.x - ((sb.cols - 1) * sb.colPitch) / 2 + colIdx * sb.colPitch;
+  const laneZ = (laneIdx: number) => sb.z - ((sb.lanes - 1) * sb.lanePitch) / 2 + laneIdx * sb.lanePitch;
+  const mainRailZ = sb.z; // center cross-aisle rail (lane index 2)
+
+  for (let i = 0; i < 2; i++) {
+    const startLvl = i === 0 ? 1 : 2; // Level 2 (1.85 m) & Level 3 (3.45 m)
+    const startCol = i === 0 ? 4 : 8;
+    const initTargetCol = i === 0 ? 2 : 9;
+    const initTargetLane = i === 0 ? 0 : 4;
+    const lvlY = sb.levels[startLvl] ?? 1.85;
+    robots.push({
+      id: `SHL-${String(i + 1).padStart(2, '0')}`,
+      kind: 'shuttle',
+      modelName: 'Autonomous 4-Way Pallet Shuttle · High-Density ASRS',
+      assetSource: 'Sculpted 4-Way Shuttle + Blender 4.x Dual-Rail Lift Rig (four_way_shuttle.glb)',
+      zoneName: `4-Way Pallet Block C · Level ${startLvl + 1}`,
+      zoneNameVi: `Khối Kệ Shuttle 4 Hướng C · Tầng ${startLvl + 1}`,
+      loopId: `shuttle-block-c-l${startLvl + 1}`,
+      u: 0,
+      speed: 1.45 + i * 0.15,
+      battery: 79 + i * 11,
+      mode: 'route',
+      pos: new THREE.Vector3(colX(startCol), lvlY, mainRailZ),
+      heading: Math.PI / 2,
+      task: `Navigating X-rail to Column C${initTargetCol + 1} · Level ${startLvl + 1}`,
+      taskVi: `Chạy trục X tới Cột C${initTargetCol + 1} · Tầng ${startLvl + 1}`,
+      phaseLabel: '4-Way X-axis rail travel',
+      phaseLabelVi: 'Chạy ray ngang trục X',
+      liftY: 0.13,
+      targetLevel: startLvl,
+      forkExtend: 0,
+      forkSide: 1,
+      carriageHasTote: false,
+      carriedTotes: i === 1 ? 1 : 0,
+      maxTotes: 1,
+      acrPhase: 'toBay',
+      fltPhase: 'toDock',
+      shuttlePhase: i === 0 ? 'toColumn' : 'toLifter',
+      shuttleY: lvlY,
+      aisleIndex: startLvl,
+      laneIndex: initTargetLane,
+      targetX: i === 0 ? colX(initTargetCol) : sb.lifterX - 1.5,
+      targetZ: i === 0 ? laneZ(initTargetLane) : mainRailZ,
+      phaseTimer: 0,
+      pickCounter: i + 1,
       from: new THREE.Vector3(),
       to: new THREE.Vector3(),
       divertT: 0,
@@ -371,6 +458,7 @@ function createSim(): Sim {
     pickHistorySec: seededHistory,
     simClockSec: 0,
     boostedClockSec: 0,
+    lifterY: sb.levels[2] ?? 3.45,
     tick,
     triggerPeakWave() {
       const now = performance.now();
@@ -731,6 +819,144 @@ function createSim(): Sim {
     }
   }
 
+  function tickShuttle(r: RobotState, dt: number, boost: number): void {
+    const spd = r.speed * boost;
+    const dropX = sb.lifterX - 1.5;
+    r.battery = Math.max(30, r.battery - dt * 0.015);
+    if (r.battery <= 32) r.battery = 96;
+
+    switch (r.shuttlePhase) {
+      case 'toColumn': {
+        const dx = r.targetX - r.pos.x;
+        const step = spd * dt;
+        r.heading = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        r.liftY = 0.13;
+        r.task = `Cross-aisle rail travel to storage lane (L${r.targetLevel + 1})`;
+        r.taskVi = `Chạy ray ngang trục X vào cột kệ (Tầng ${r.targetLevel + 1})`;
+        r.phaseLabel = '4-Way X-axis rail';
+        r.phaseLabelVi = 'Di chuyển trục X';
+        if (Math.abs(dx) <= step) {
+          r.pos.x = r.targetX;
+          r.shuttlePhase = 'enteringLane';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        break;
+      }
+      case 'enteringLane': {
+        const dz = r.targetZ - r.pos.z;
+        const step = spd * 0.85 * dt;
+        r.heading = dz >= 0 ? 0 : Math.PI;
+        r.task = `Switching bogie wheels to Z-lane (L${r.targetLevel + 1})`;
+        r.taskVi = `Đổi bánh trục Z tiến sâu vào làn pallet (Tầng ${r.targetLevel + 1})`;
+        r.phaseLabel = '4-Way Z-axis lane entry';
+        r.phaseLabelVi = 'Chuyển hướng trục Z vào làn kệ';
+        if (Math.abs(dz) <= step) {
+          r.pos.z = r.targetZ;
+          r.shuttlePhase = 'liftingPallet';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.z += Math.sign(dz) * step;
+        }
+        break;
+      }
+      case 'liftingPallet': {
+        r.phaseTimer += dt * boost;
+        const k = Math.min(1, r.phaseTimer / 0.85);
+        r.liftY = 0.13 + k * 0.065;
+        if (k > 0.45) r.carriedTotes = 1;
+        r.task = `Hydraulic jacking Euro pallet (L${r.targetLevel + 1})`;
+        r.taskVi = `Kích thủy lực nâng pallet hàng (Tầng ${r.targetLevel + 1})`;
+        r.phaseLabel = 'Lift deck raising pallet';
+        r.phaseLabelVi = 'Nâng mặt sàn kẹp pallet';
+        if (k >= 1) {
+          r.carriedTotes = 1;
+          r.shuttlePhase = 'exitingLane';
+        }
+        break;
+      }
+      case 'exitingLane': {
+        const dz = mainRailZ - r.pos.z;
+        const step = spd * 0.8 * dt;
+        r.heading = dz >= 0 ? 0 : Math.PI;
+        r.liftY = 0.195;
+        r.carriedTotes = 1;
+        r.task = `Extracting pallet out to main X-rail (L${r.targetLevel + 1})`;
+        r.taskVi = `Đưa pallet từ làn kệ ra ray chính X (Tầng ${r.targetLevel + 1})`;
+        r.phaseLabel = 'Loaded · Z-axis exit';
+        r.phaseLabelVi = 'Có tải · Ra ray chính';
+        if (Math.abs(dz) <= step) {
+          r.pos.z = mainRailZ;
+          r.targetX = dropX;
+          r.shuttlePhase = 'toLifter';
+        } else {
+          r.pos.z += Math.sign(dz) * step;
+        }
+        break;
+      }
+      case 'toLifter': {
+        const dx = dropX - r.pos.x;
+        const step = spd * 0.9 * dt;
+        r.heading = Math.PI / 2;
+        r.liftY = 0.195;
+        r.carriedTotes = 1;
+        r.task = `Delivering pallet to Vertical Lifter (L${r.targetLevel + 1})`;
+        r.taskVi = `Chở pallet tới Thang nâng đứng (Tầng ${r.targetLevel + 1})`;
+        r.phaseLabel = 'Loaded · X-axis to lifter';
+        r.phaseLabelVi = 'Có tải · Tới thang nâng';
+        if (Math.abs(dx) <= step) {
+          r.pos.x = dropX;
+          r.shuttlePhase = 'droppingAtLifter';
+          r.phaseTimer = 0;
+        } else {
+          r.pos.x += Math.sign(dx) * step;
+        }
+        break;
+      }
+      case 'droppingAtLifter': {
+        // Call the Vertical Pallet Lifter to this shuttle's level before lowering the pallet
+        const targetLiftY = r.shuttleY;
+        const dy = targetLiftY - state.lifterY;
+        if (Math.abs(dy) > 0.04) {
+          state.lifterY += Math.sign(dy) * Math.min(Math.abs(dy), 1.8 * boost * dt);
+          r.task = `Waiting for Vertical Lifter at Level ${r.targetLevel + 1}`;
+          r.taskVi = `Chờ Thang nâng đứng tới Tầng ${r.targetLevel + 1}`;
+          r.phaseLabel = 'Syncing with pallet lifter';
+          r.phaseLabelVi = 'Đồng bộ thang nâng đứng';
+        } else {
+          state.lifterY = targetLiftY;
+          r.phaseTimer += dt * boost;
+          const k = Math.min(1, r.phaseTimer / 0.85);
+          r.liftY = 0.195 - k * 0.065;
+          if (k > 0.55) r.carriedTotes = 0;
+          r.task = `Handing pallet onto Vertical Lifter (L${r.targetLevel + 1})`;
+          r.taskVi = `Bàn giao pallet lên Thang nâng đứng (Tầng ${r.targetLevel + 1})`;
+          r.phaseLabel = 'Lowering pallet to lifter';
+          r.phaseLabelVi = 'Hạ pallet lên thang nâng';
+          if (k >= 1) {
+            r.carriedTotes = 0;
+            r.pickCounter++;
+            state.totalPicks++;
+            state.completedOrders++;
+            state.pickHistorySec.push(state.simClockSec);
+            // Pick next deterministic column & non-center lane on this shuttle's level
+            const nextCol = (r.pickCounter * 5 + r.targetLevel * 3) % sb.cols;
+            const nonCenterLanes = [0, 1, 3, 4];
+            const nextLane = nonCenterLanes[(r.pickCounter + r.targetLevel) % nonCenterLanes.length];
+            r.laneIndex = nextLane;
+            r.targetX = colX(nextCol);
+            r.targetZ = laneZ(nextLane);
+            r.shuttlePhase = 'toColumn';
+            r.phaseTimer = 0;
+          }
+        }
+        break;
+      }
+    }
+    r.pos.y = r.shuttleY;
+  }
+
   const MAX_SIM_SUBSTEP_SEC = 0.05;
 
   function stepOnce(stepDt: number, now: number): void {
@@ -742,10 +968,23 @@ function createSim(): Sim {
       state.pickHistorySec.shift();
     }
 
+    let lifterClaimed = false;
     for (const r of robots) {
       if (r.kind === 'acr') tickAcr(r, stepDt, waveBoost);
       else if (r.kind === 'amr') tickAmr(r, stepDt, waveBoost);
-      else tickForklift(r, stepDt, waveBoost);
+      else if (r.kind === 'forklift') tickForklift(r, stepDt, waveBoost);
+      else {
+        if (r.shuttlePhase === 'droppingAtLifter') lifterClaimed = true;
+        tickShuttle(r, stepDt, waveBoost);
+      }
+    }
+    // When no shuttle is actively transferring at the lifter, smoothly shuttle pallets down to floor level (0.25 m)
+    if (!lifterClaimed) {
+      const floorY = sb.levels[0] ?? 0.25;
+      const dy = floorY - state.lifterY;
+      if (Math.abs(dy) > 0.02) {
+        state.lifterY += Math.sign(dy) * Math.min(Math.abs(dy), 1.4 * waveBoost * stepDt);
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { sim } from '../sim/engine';
 import { COPY } from '../sim/i18n';
-import { CONVEYORS, DOCK_DOORS, HALL, RACK_ROWS, STATIONS } from '../sim/layout';
+import { CONVEYORS, DOCK_DOORS, HALL, RACK_ROWS, SHUTTLE_BLOCK, STATIONS } from '../sim/layout';
 import { useUI } from '../sim/store';
 
 export function Minimap() {
@@ -37,6 +37,8 @@ export function Minimap() {
   const h = HALL.z * 2;
   const toX = (x: number) => x + HALL.x;
   const toY = (z: number) => z + HALL.z;
+  const sbW = SHUTTLE_BLOCK.cols * SHUTTLE_BLOCK.colPitch;
+  const sbD = SHUTTLE_BLOCK.lanes * SHUTTLE_BLOCK.lanePitch;
 
   return (
     <section className="vw-minimap" aria-label={copy.minimapTitle}>
@@ -46,6 +48,7 @@ export function Minimap() {
           <i className="acr" /> ACR
           <i className="amr" /> AMR
           <i className="flt" /> FLT
+          <i className="shl" /> SHL
         </span>
         <button
           id="vw-minimap-toggle"
@@ -66,6 +69,20 @@ export function Minimap() {
       >
         {/* Floor background */}
         <rect x={0} y={0} width={w} height={h} rx={3} fill="#f1f5f9" stroke="#cbd5e1" strokeWidth={0.8} />
+
+        {/* Block C — 4-Way Shuttle High-Density Pallet Zone */}
+        <rect
+          x={toX(SHUTTLE_BLOCK.x - sbW / 2)}
+          y={toY(SHUTTLE_BLOCK.z - sbD / 2)}
+          width={sbW}
+          height={sbD}
+          rx={0.8}
+          fill={selection?.type === 'station' && selection.id === 'WS5' ? '#4338ca' : '#c7d2fe'}
+          stroke="#6366f1"
+          strokeWidth={0.6}
+          className="mm-click"
+          onClick={() => select({ type: 'station', id: 'WS5' })}
+        />
 
         {/* High-bay rack rows */}
         {RACK_ROWS.map((row) => {
@@ -97,7 +114,7 @@ export function Minimap() {
         ))}
 
         {/* Workstations */}
-        {STATIONS.map((s) => {
+        {STATIONS.filter((s) => s.kind !== 'shuttle-block').map((s) => {
           const isSel = selection?.type === 'station' && selection.id === s.id;
           return (
             <rect
@@ -134,7 +151,13 @@ export function Minimap() {
           const cy = toY(r.pos.z);
           const isSel = selection?.type === 'robot' && selection.id === r.id;
           const color =
-            r.kind === 'acr' ? '#0284c7' : r.kind === 'amr' ? '#16a34a' : '#d97706';
+            r.kind === 'acr'
+              ? '#0284c7'
+              : r.kind === 'amr'
+                ? '#16a34a'
+                : r.kind === 'forklift'
+                  ? '#d97706'
+                  : '#7c3aed';
           return (
             <g
               key={r.id}
@@ -150,6 +173,8 @@ export function Minimap() {
                 <rect x={cx - 1.35} y={cy - 1.35} width={2.7} height={2.7} rx={0.6} fill={color} />
               ) : r.kind === 'amr' ? (
                 <circle cx={cx} cy={cy} r={1.45} fill={color} />
+              ) : r.kind === 'shuttle' ? (
+                <rect x={cx - 1.5} y={cy - 1.15} width={3.0} height={2.3} rx={0.4} fill={color} />
               ) : (
                 <polygon
                   points={`${cx},${cy - 1.8} ${cx + 1.8},${cy} ${cx},${cy + 1.8} ${cx - 1.8},${cy}`}

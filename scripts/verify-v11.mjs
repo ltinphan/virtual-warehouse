@@ -198,7 +198,7 @@ try {
   const pillsOn = await page.locator('.vw-pill:visible').count();
   check(
     'Label toggle hides/shows pills',
-    pillsBefore === 9 && pillsOff === 0 && pillsOn === 9,
+    pillsBefore === 10 && pillsOff === 0 && pillsOn === 10,
     `before=${pillsBefore} [${textsBefore.join(' | ')}] off=${pillsOff} on=${pillsOn}`,
   );
 
@@ -219,25 +219,25 @@ try {
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
   let tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour starts at stop 1/6', tour.includes('1 / 6'), tour);
+  check('tour starts at stop 1/7', tour.includes('1 / 7'), tour);
   await page.getByRole('button', { name: 'Next stop' }).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour Next goes to stop 2/6', tour.includes('2 / 6'), tour);
+  check('tour Next goes to stop 2/7', tour.includes('2 / 7'), tour);
   await page.screenshot({ path: join(__dirname, 'shot-v11-tour.png'), timeout: 120000 });
   await page.getByRole('button', { name: 'Previous stop' }).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour Previous returns to stop 1/6', tour.includes('1 / 6'), tour);
+  check('tour Previous returns to stop 1/7', tour.includes('1 / 7'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(500);
   check('tour stops via Stop tour button', (await page.locator('.vw-tour').count()) === 0);
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
-  await page.locator('.vw-tour-dots button').nth(5).click();
+  await page.locator('.vw-tour-dots button').nth(6).click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour dot jumps to stop 6/6', tour.includes('6 / 6'), tour);
+  check('tour dot jumps to stop 7/7', tour.includes('7 / 7'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(400);
 
@@ -248,10 +248,10 @@ try {
   await tourButton('Video Guide').click();
   await page.waitForTimeout(800);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour auto-advance starts at stop 1/6', tour.includes('1 / 6'), tour);
+  check('tour auto-advance starts at stop 1/7', tour.includes('1 / 7'), tour);
   await page.waitForTimeout(6500);
   tour = await page.locator('.vw-tour-title').innerText().catch(() => '(none)');
-  check('tour auto-advances after 6 s', tour.includes('2 / 6'), tour);
+  check('tour auto-advances after 6 s', tour.includes('2 / 7'), tour);
   await tourButton('Stop tour').click();
   await page.waitForTimeout(400);
 

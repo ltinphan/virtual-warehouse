@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { DOCK_DOORS, HALL } from '../sim/layout';
 import { useUI } from '../sim/store';
-import { SimReadyPalletJack } from './SimReadyModels';
+import { SimReadyPalletJack, SimReadyProp } from './SimReadyModels';
 import {
   makeCardboardTexture,
   makeDockDoorTexture,
@@ -237,7 +237,7 @@ export function Dock() {
           <mesh position={[HALL.x - 1.0, 0.1, z]} receiveShadow material={levelerMat}>
             <boxGeometry args={[1.0, 0.08, 3.4]} />
           </mesh>
-          <Truck z={z} />
+          {(z !== 0 || quality === 'low') && <Truck z={z} />}
         </group>
       ))}
 
@@ -290,6 +290,48 @@ export function Dock() {
       <group position={[34.8, 0, 11.5]} rotation={[0, -0.6, 0]}>
         <SimReadyPalletJack lowDetail={quality === 'low'} />
       </group>
+
+      {/* NVIDIA SimReady Dock Safety Gates, Dock Ramps, Bollards & OpenRobotics Freight Delivery Truck */}
+      {DOCK_DOORS.map((dz, idx) => (
+        <group key={`dock-props-${dz}`}>
+          <SimReadyProp
+            file="models/simready/dock_safety_gate.glb"
+            targetHeight={1.18}
+            position={[HALL.x - 1.15, 0, dz]}
+            rotation={[0, Math.PI / 2, 0]}
+            lowDetail={quality === 'low'}
+          />
+          {idx % 2 === 0 && (
+            <SimReadyProp
+              file="models/simready/dock_ramp.glb"
+              targetHeight={0.45}
+              position={[HALL.x - 2.35, 0, dz]}
+              rotation={[0, Math.PI / 2, 0]}
+              lowDetail={quality === 'low'}
+            />
+          )}
+          <SimReadyProp
+            file="models/fuel/safety_bollard.glb"
+            targetHeight={0.96}
+            position={[HALL.x - 0.85, 0, dz - 2.25]}
+            lowDetail={quality === 'low'}
+          />
+          <SimReadyProp
+            file="models/fuel/safety_bollard.glb"
+            targetHeight={0.96}
+            position={[HALL.x - 0.85, 0, dz + 2.25]}
+            lowDetail={quality === 'low'}
+          />
+        </group>
+      ))}
+
+      {/* OpenRobotics Freight Delivery Truck (CC-BY-4.0) docked inside Bay 3 (z = 0) */}
+      <SimReadyProp
+        file="models/fuel/delivery_truck.glb"
+        targetHeight={3.25}
+        position={[HALL.x - 5.2, 0, 0]}
+        lowDetail={quality === 'low'}
+      />
     </group>
   );
 }
