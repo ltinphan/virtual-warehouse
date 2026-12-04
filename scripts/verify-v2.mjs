@@ -64,6 +64,9 @@ try {
         : [],
   });
   const page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
+  // Slow-environment harness: first frame ~23 s, SimReady decode ~115 s,
+  // screenshots ~43 s on SwiftShader — keep every default action timeout at 120 s.
+  page.setDefaultTimeout(120000);
   const errors = [];
   const t0 = Date.now();
   page.on('pageerror', (e) => errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s pageerror: ${e}`));
@@ -80,7 +83,7 @@ try {
 
   // --- Phase A (?quality=high): Verify all 7 Blender .glb Kits + 3 SimReady .glb Assets ---
   await page.goto(`${BASE}/?quality=high`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 60000 });
   await page
     .waitForFunction(
       () =>
@@ -88,7 +91,7 @@ try {
           (window.__vwSimReadyLoaded?.length ?? 0) >= 3) ||
         (window.__vwSimReadyErrors?.length ?? 0) > 0,
       null,
-      { timeout: 65000 },
+      { timeout: 180000 },
     )
     .catch(() => {});
   await page.waitForTimeout(1000);
@@ -114,20 +117,20 @@ try {
     assetStatus.kit.length === 7 && assetStatus.simReady.length === 3 && assetStatus.errors.length === 0,
     `kit=${assetStatus.kit.length} simReady=${assetStatus.simReady.length} errors=${assetStatus.errors.length}`,
   );
-  await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png'), timeout: 120000 });
 
   // Capture close-up high-detail ACR Racks & Multi-Tote Loader shots
   await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([-14, 12.0, 6], [-26, 4.8, -17.1]));
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png'), timeout: 120000 });
 
   await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([22, 10.5, 20], [39, 2.2, -5]));
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-dock-forklift.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-dock-forklift.png'), timeout: 120000 });
 
   // --- Phase B (?quality=low): Fast Interactive Suite ---
   await page.goto(`${BASE}/?quality=low&tourManual=1`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 60000 });
   await page.waitForTimeout(800);
 
   const fleetCounts = await page.evaluate(() => {
@@ -271,7 +274,7 @@ try {
   const h1Vi = await page.locator('.vw-brand h1').innerText();
   const bodyVi = await page.locator('body').innerText();
   check('Language toggle VI translates header & UI (zero vendor brand)', h1Vi.includes('Kho Tự Động 3D') && !brandRegex.test(bodyVi), h1Vi);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png') });
+  await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png'), timeout: 120000 });
   await page.locator('#vw-lang-en').click();
   await page.waitForTimeout(250);
 

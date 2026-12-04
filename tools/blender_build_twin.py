@@ -291,7 +291,7 @@ def build_acr_module(mats: dict[str, bpy.types.Material]) -> bpy.types.Collectio
 
     tote_mats = [mats["tote_blue"], mats["tote_cyan"], mats["cardboard"], mats["tote_slate"], mats["tote_blue"], mats["tote_cyan"]]
     for idx in range(6):
-        ty = 0.82 + idx * 0.66
+        ty = 0.85 + idx * 0.66
         add_bevel_box(f"ACR_Buffer_Shelf_{idx}", (0.86, 0.045, 0.62), (0, ty, -0.30), mats["slate"], col, root, bevel=0.005)
         add_ribbed_tote(f"ACR_Tray_Tote_{idx}", (0, ty + 0.03, -0.30), tote_mats[idx], col, root)
 
