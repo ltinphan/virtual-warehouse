@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PEAK_WAVE_BOOST, sim } from '../sim/engine';
+import { sim } from '../sim/engine';
 import { ACR_CHARGERS, CHARGERS, CONVEYORS, STATIONS, type Station as StationDef } from '../sim/layout';
 import { useUI } from '../sim/store';
 import { SimReadyRoboticArm, useBlenderKitClone } from './SimReadyModels';
@@ -63,11 +63,11 @@ function LoaderStation({ station }: { station: StationDef }) {
   const kit = useBlenderKitClone('models/kit/multi_tote_loader.glb', [], quality !== 'low');
   const extractor = useMemo(() => kit?.getObjectByName('MTL_Extractor') ?? null, [kit]);
 
-  // Driven by the sim clock so the extractor freezes while the sim is paused.
+  // Driven by the wave-boosted sim clock so the extractor freezes while paused and scales with speed + Peak Wave.
   useFrame(() => {
     if (extractor) {
       // 4-tray carriage height span is 1.98 m (3*0.56 + 0.30); base y in [0.95, 2.25] keeps top <= 4.23 m (< 4.35 m cap)
-      extractor.position.y = 0.95 + (Math.sin(sim.simClockSec * 1.5) * 0.5 + 0.5) * 1.3;
+      extractor.position.y = 0.95 + (Math.sin(sim.boostedClockSec * 1.5) * 0.5 + 0.5) * 1.3;
     }
   });
 
@@ -88,11 +88,11 @@ function UPickingStation({ station }: { station: StationDef }) {
     [kit],
   );
 
-  // Driven by the sim clock so the lamps freeze while the sim is paused.
+  // Driven by the wave-boosted sim clock so the lamps freeze while paused and scale with speed + Peak Wave.
   useFrame(() => {
     if (lightStrip && (lightStrip.material as THREE.MeshStandardMaterial).emissiveIntensity !== undefined) {
       (lightStrip.material as THREE.MeshStandardMaterial).emissiveIntensity =
-        1.0 + 0.65 * Math.sin(sim.simClockSec * 3.5);
+        1.0 + 0.65 * Math.sin(sim.boostedClockSec * 3.5);
     }
   });
 
@@ -115,10 +115,10 @@ function OutboundLoopStation({ station }: { station: StationDef }) {
     [cardboardTex],
   );
 
-  // Driven by the sim clock so the arm freezes while the sim is paused.
+  // Driven by the wave-boosted sim clock so the arm freezes while paused and scales with speed + Peak Wave.
   useFrame(() => {
     if (armTurret.current) {
-      armTurret.current.rotation.y = Math.sin(sim.simClockSec * 1.15) * 0.85;
+      armTurret.current.rotation.y = Math.sin(sim.boostedClockSec * 1.15) * 0.85;
     }
   });
 
@@ -174,7 +174,6 @@ function ChargerAmrUnit({ x, z }: { x: number; z: number }) {
 
 function Conveyor({ points }: { points: Array<[number, number]> }) {
   const parcels = useRef<THREE.Group>(null);
-  const simSpeed = useUI((s) => s.simSpeed);
   const beltMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.65, metalness: 0.25 }),
     [],
@@ -206,14 +205,12 @@ function Conveyor({ points }: { points: Array<[number, number]> }) {
     return out;
   }, [points]);
 
-  const progress = useRef(0);
-  useFrame((_, dt) => {
+  useFrame(() => {
     const g = parcels.current;
     if (!g) return;
-    const boost = performance.now() < sim.waveUntil ? PEAK_WAVE_BOOST : 1.0;
-    progress.current = (progress.current + dt * 0.032 * simSpeed * boost) % 1;
+    const progress = (sim.boostedClockSec * 0.032) % 1;
     g.children.forEach((child, i) => {
-      const u = (progress.current + i / g.children.length) % 1;
+      const u = (progress + i / g.children.length) % 1;
       const p = sampleLoop(points, u);
       child.position.set(p.x, 1.07, p.z);
       child.rotation.y = p.angle;

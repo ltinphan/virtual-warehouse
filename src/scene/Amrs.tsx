@@ -39,7 +39,7 @@ function AcrUnit({ id }: { id: string }) {
     };
   }, [kit]);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const r = getRobot(id);
     const g = group.current;
     if (!r || !g) return;
@@ -57,7 +57,7 @@ function AcrUnit({ id }: { id: string }) {
       const t = rig.trays[i];
       if (t) t.visible = i < r.carriedTotes;
     }
-    if (rig.lidar) rig.lidar.rotation.y = clock.elapsedTime * 3.2;
+    if (rig.lidar) rig.lidar.rotation.y = sim.simClockSec * 3.2;
     if (rig.beacon && (rig.beacon.material as THREE.MeshStandardMaterial).color) {
       const mat = rig.beacon.material as THREE.MeshStandardMaterial;
       const col = r.forkExtend !== 0 ? '#06b6d4' : MODE_COLOR[r.mode];

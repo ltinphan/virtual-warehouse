@@ -202,7 +202,7 @@ function StationPanel({ id }: { id: string }) {
   const simNowMs = sim.simClockSec * 1000;
   const throughput = Math.round(station.rate * boost + 4 * Math.sin(simNowMs / 12000));
   const queue = Math.max(0, Math.round(station.queue * boost + 2 * Math.sin(simNowMs / 8000 + 1)));
-  const processedTotes = Math.floor(station.rate * (sim.simClockSec / 60));
+  const processedTotes = Math.floor(station.rate * (sim.boostedClockSec / 60));
 
   const displayTitle =
     lang === 'vi' ? `${station.nameVi} (${station.name})` : station.name;

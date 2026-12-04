@@ -162,6 +162,8 @@ export interface Sim {
   /** Sliding-window simulated timestamps (seconds) of completed tote picks */
   pickHistorySec: number[];
   simClockSec: number;
+  /** Accumulated simulation time weighted by Peak Wave boost, driving station machinery & conveyors */
+  boostedClockSec: number;
   tick: (dt: number, now: number) => void;
   triggerPeakWave: () => void;
 }
@@ -368,6 +370,7 @@ function createSim(): Sim {
     waveUntil: 0,
     pickHistorySec: seededHistory,
     simClockSec: 0,
+    boostedClockSec: 0,
     tick,
     triggerPeakWave() {
       const now = performance.now();
@@ -731,13 +734,14 @@ function createSim(): Sim {
   const MAX_SIM_SUBSTEP_SEC = 0.05;
 
   function stepOnce(stepDt: number, now: number): void {
+    const waveBoost = now < state.waveUntil ? PEAK_WAVE_BOOST : 1.0;
     state.simClockSec += stepDt;
+    state.boostedClockSec += stepDt * waveBoost;
     const cutoff = state.simClockSec - 60;
     while (state.pickHistorySec.length > 0 && state.pickHistorySec[0] < cutoff) {
       state.pickHistorySec.shift();
     }
 
-    const waveBoost = now < state.waveUntil ? PEAK_WAVE_BOOST : 1.0;
     for (const r of robots) {
       if (r.kind === 'acr') tickAcr(r, stepDt, waveBoost);
       else if (r.kind === 'amr') tickAmr(r, stepDt, waveBoost);
