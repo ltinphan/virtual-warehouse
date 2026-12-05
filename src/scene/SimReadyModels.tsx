@@ -8,6 +8,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 declare global {
   interface Window {
     __vwBlenderKitLoaded?: string[];
+    __vwRobotsLoaded?: string[];
+    __vwFuelLoaded?: string[];
     __vwSimReadyLoaded?: string[];
     __vwSimReadyErrors?: string[];
   }
@@ -34,14 +36,16 @@ function getKtx2Loader(gl: THREE.WebGLRenderer): KTX2Loader {
 function recordLoaded(relFile: string) {
   if (relFile.startsWith('models/kit/')) {
     if (!window.__vwBlenderKitLoaded) window.__vwBlenderKitLoaded = [];
-    if (!window.__vwBlenderKitLoaded.includes(relFile)) {
-      window.__vwBlenderKitLoaded.push(relFile);
-    }
+    if (!window.__vwBlenderKitLoaded.includes(relFile)) window.__vwBlenderKitLoaded.push(relFile);
+  } else if (relFile.startsWith('models/robots/')) {
+    if (!window.__vwRobotsLoaded) window.__vwRobotsLoaded = [];
+    if (!window.__vwRobotsLoaded.includes(relFile)) window.__vwRobotsLoaded.push(relFile);
+  } else if (relFile.startsWith('models/fuel/')) {
+    if (!window.__vwFuelLoaded) window.__vwFuelLoaded = [];
+    if (!window.__vwFuelLoaded.includes(relFile)) window.__vwFuelLoaded.push(relFile);
   } else {
     if (!window.__vwSimReadyLoaded) window.__vwSimReadyLoaded = [];
-    if (!window.__vwSimReadyLoaded.includes(relFile)) {
-      window.__vwSimReadyLoaded.push(relFile);
-    }
+    if (!window.__vwSimReadyLoaded.includes(relFile)) window.__vwSimReadyLoaded.push(relFile);
   }
 }
 
@@ -282,18 +286,37 @@ export function SimReadyForkliftBody({ lowDetail = false }: { lowDetail?: boolea
   );
 }
 
-/** NVIDIA SimReady Industrial Robotic Arm (CC-BY-4.0: robotic_system_arm_b01) */
+/** NVIDIA SimReady Industrial Robotic Arm (CC-BY-4.0: robotic_system_arm_b01) + Vacuum EOAT Gripper */
 export function SimReadyRoboticArm({ lowDetail = false }: { lowDetail?: boolean }) {
   const model = useSimReadyClone('models/simready/robot_arm.glb', 1.55, 0, !lowDetail);
-  if (model && !lowDetail) {
-    return <primitive object={model} />;
-  }
   return (
     <group>
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <cylinderGeometry args={[0.16, 0.22, 1.1, 14]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.5} />
-      </mesh>
+      {model && !lowDetail ? (
+        <primitive object={model} />
+      ) : (
+        <mesh position={[0, 0.55, 0]} castShadow>
+          <cylinderGeometry args={[0.16, 0.22, 1.1, 14]} />
+          <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.5} />
+        </mesh>
+      )}
+      {/* 4-cup pneumatic Vacuum EOAT Gripper mounted at wrist reach */}
+      <group position={[0.72, 1.08, 0]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.42, 0.06, 0.30]} />
+          <meshStandardMaterial color="#334155" roughness={0.42} metalness={0.62} />
+        </mesh>
+        {[
+          [-0.14, -0.09],
+          [0.14, -0.09],
+          [-0.14, 0.09],
+          [0.14, 0.09],
+        ].map(([gx, gz], idx) => (
+          <mesh key={idx} position={[gx, -0.055, gz]}>
+            <cylinderGeometry args={[0.022, 0.036, 0.055, 10]} />
+            <meshStandardMaterial color="#0284c7" roughness={0.35} metalness={0.2} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 }
@@ -310,6 +333,60 @@ export function SimReadyPalletJack({ lowDetail = false }: { lowDetail?: boolean 
         <boxGeometry args={[0.68, 0.12, 1.35]} />
         <meshStandardMaterial color="#eab308" roughness={0.5} metalness={0.3} />
       </mesh>
+    </group>
+  );
+}
+
+/**
+ * Generic cached & auto-grounded NVIDIA SimReady / OpenRobotics Gazebo Fuel `.glb` prop.
+ * Renders null on `lowDetail` tier so mobile / software WebGL stays within frame budgets.
+ */
+export function SimReadyProp({
+  file,
+  targetHeight,
+  position = [0, 0, 0],
+  rotation = [0, 0, 0],
+  lowDetail = false,
+}: {
+  file: string;
+  targetHeight: number;
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  lowDetail?: boolean;
+}) {
+  const model = useSimReadyClone(file, targetHeight, 0, !lowDetail);
+  if (!model || lowDetail) return null;
+  return (
+    <group position={position} rotation={rotation}>
+      <primitive object={model} />
+    </group>
+  );
+}
+
+/**
+ * OpenRobotics Warehouse Operator (CC0: Casual female) paired with an NVIDIA SimReady
+ * hard hat (CC-BY-4.0: ppe_helmet_hardHat_a01) for 1:1 human scale at GTP workstations.
+ */
+export function WarehouseOperator({
+  position = [0, 0, 0],
+  rotationY = 0,
+  lowDetail = false,
+}: {
+  position?: [number, number, number];
+  rotationY?: number;
+  lowDetail?: boolean;
+}) {
+  const body = useSimReadyClone('models/fuel/warehouse_operator.glb', 1.68, 0, !lowDetail);
+  const hat = useSimReadyClone('models/simready/hardhat_ppe.glb', 0.18, 0, !lowDetail);
+  if (lowDetail || !body) return null;
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <primitive object={body} />
+      {hat && (
+        <group position={[0, 1.56, 0.01]}>
+          <primitive object={hat} />
+        </group>
+      )}
     </group>
   );
 }

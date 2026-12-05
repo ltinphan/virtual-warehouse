@@ -63,16 +63,19 @@ try {
         ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
         : [],
   });
-  const page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
+  const errors = [];
+  const t0 = Date.now();
+  const attachErrorListeners = (p) => {
+    p.on('pageerror', (e) => errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s pageerror: ${e}`));
+    p.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s console: ${m.text()}`);
+    });
+  };
+  let page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
   // Slow-environment harness: first frame ~23 s, SimReady decode ~115 s,
   // screenshots ~43 s on SwiftShader — keep every default action timeout at 120 s.
   page.setDefaultTimeout(120000);
-  const errors = [];
-  const t0 = Date.now();
-  page.on('pageerror', (e) => errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s pageerror: ${e}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s console: ${m.text()}`);
-  });
+  attachErrorListeners(page);
 
   const panelHeading = () =>
     page.locator('.vw-panel h2').innerText().catch(() => '(no panel)');
@@ -81,54 +84,75 @@ try {
     await page.waitForTimeout(300);
   };
 
-  // --- Phase A (?quality=high): Verify all 7 Blender .glb Kits + 3 SimReady .glb Assets ---
+  // --- Phase A (?quality=high): Verify all Blender kits + 4 sculpted robots + 3 Gazebo Fuel + 24 SimReady .glb assets ---
   await page.goto(`${BASE}/?quality=high`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 60000 });
   await page
     .waitForFunction(
       () =>
-        ((window.__vwBlenderKitLoaded?.length ?? 0) >= 7 &&
-          (window.__vwSimReadyLoaded?.length ?? 0) >= 3) ||
+        ((window.__vwBlenderKitLoaded?.length ?? 0) >= 5 &&
+          (window.__vwRobotsLoaded?.length ?? 0) >= 4 &&
+          (window.__vwFuelLoaded?.length ?? 0) >= 3 &&
+          (window.__vwSimReadyLoaded?.length ?? 0) >= 24) ||
         (window.__vwSimReadyErrors?.length ?? 0) > 0,
       null,
       { timeout: 180000 },
     )
     .catch(() => {});
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1200);
 
-  const brandRegex = /next robotics|findw|haiport|haipick|hai robotics/i;
+  const brandRegex = /next robotics|findw|haiport|haipick|hai robotics|syncdot/i;
   const bodyText = await page.locator('body').innerText();
   const docTitle = await page.title();
   const layoutJsonText = readFileSync(join(appDir, 'src/sim/generated-layout.json'), 'utf8');
   const hasForbiddenBrand = brandRegex.test(`${docTitle}\n${bodyText}\n${layoutJsonText}`);
   check(
-    'zero vendor branding (Next Robotics / FindW / HaiPort / HaiPick / HAI) in DOM & layout JSON',
+    'zero vendor branding (Next Robotics / FindW / HaiPort / HaiPick / HAI / SYNCDOT) in DOM & layout JSON',
     !hasForbiddenBrand,
     docTitle,
   );
 
   const assetStatus = await page.evaluate(() => ({
     kit: window.__vwBlenderKitLoaded || [],
+    robots: window.__vwRobotsLoaded || [],
+    fuel: window.__vwFuelLoaded || [],
     simReady: window.__vwSimReadyLoaded || [],
     errors: window.__vwSimReadyErrors || [],
   }));
   check(
-    'all 7 Blender .glb kits + 3 NVIDIA SimReady .glb models decoded cleanly',
-    assetStatus.kit.length === 7 && assetStatus.simReady.length === 3 && assetStatus.errors.length === 0,
-    `kit=${assetStatus.kit.length} simReady=${assetStatus.simReady.length} errors=${assetStatus.errors.length}`,
+    'all 5 Blender kits + 4 sculpted robots + 3 Gazebo Fuel + 24 SimReady .glb models decoded cleanly',
+    assetStatus.kit.length >= 5 &&
+      assetStatus.robots.length === 4 &&
+      assetStatus.fuel.length === 3 &&
+      assetStatus.simReady.length === 24 &&
+      assetStatus.errors.length === 0,
+    `kit=${assetStatus.kit.length} robots=${assetStatus.robots.length} fuel=${assetStatus.fuel.length} simReady=${assetStatus.simReady.length} errors=${assetStatus.errors.length}`,
   );
-  await page.screenshot({ path: join(__dirname, 'shot-v2-overview.png'), timeout: 120000 });
+  await page.screenshot({ path: join(__dirname, 'shot-v3-overview.png'), timeout: 120000 });
 
-  // Capture close-up high-detail ACR Racks & Multi-Tote Loader shots
-  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([-14, 12.0, 6], [-26, 4.8, -17.1]));
-  await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-acr-racks.png'), timeout: 120000 });
+  // Capture close-up high-detail shot of Block C 4-Way Shuttle + Vertical Lifter
+  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([14.5, 8.0, -24.2], [-6, 2.8, -28.8]));
+  await page.waitForTimeout(1600);
+  await page.screenshot({ path: join(__dirname, 'shot-v3-shuttle-block.png'), timeout: 120000 });
 
-  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([22, 10.5, 20], [39, 2.2, -5]));
-  await page.waitForTimeout(1800);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-dock-forklift.png'), timeout: 120000 });
+  // Verify quality switches (High -> Med -> Low) preserve camera position without remounting Canvas
+  const camBefore = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
+  await page.getByRole('button', { name: 'Med', exact: true }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Low', exact: true }).click();
+  await page.waitForTimeout(400);
+  const camAfter = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
+  const camMoved =
+    !camBefore || !camAfter
+      ? 999
+      : Math.hypot(camBefore[0] - camAfter[0], camBefore[1] - camAfter[1], camBefore[2] - camAfter[2]);
+  check('switching quality preserves camera position (<0.5 m drift)', camMoved < 0.5, `drift=${camMoved.toFixed(3)}m`);
 
-  // --- Phase B (?quality=low): Fast Interactive Suite ---
+  // --- Phase B (?quality=low): Fast Interactive Suite on fresh page (releases Phase A KTX2 GPU buffers) ---
+  await page.close();
+  page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
+  page.setDefaultTimeout(120000);
+  attachErrorListeners(page);
   await page.goto(`${BASE}/?quality=low&tourManual=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 60000 });
   await page.waitForTimeout(800);
@@ -140,34 +164,54 @@ try {
       acr: r.filter((x) => x.kind === 'acr').length,
       amr: r.filter((x) => x.kind === 'amr').length,
       flt: r.filter((x) => x.kind === 'forklift').length,
+      shl: r.filter((x) => x.kind === 'shuttle').length,
     };
   });
   check(
-    '3-tier 12-unit fleet active (6 ACR + 4 Under-Rack AMR + 2 Forklift)',
-    fleetCounts.total === 12 && fleetCounts.acr === 6 && fleetCounts.amr === 4 && fleetCounts.flt === 2,
+    '4-tier 14-unit fleet active (6 ACR + 4 Latent AMR + 2 Forklift AGV + 2 4-Way Shuttle)',
+    fleetCounts.total === 14 &&
+      fleetCounts.acr === 6 &&
+      fleetCounts.amr === 4 &&
+      fleetCounts.flt === 2 &&
+      fleetCounts.shl === 2,
     JSON.stringify(fleetCounts),
   );
 
-  // Verify 2x substepped simulation clock preserves full scaled delta (>250 ms) & ACR fork reaches rack row
+  // Verify 2x substepped simulation clock, ACR 1.70 m fork reach, and 4-Way Shuttle orthogonal X/Z travel
   const physicsChecks = await page.evaluate(() => {
     const s = window.__vwSim;
-    if (!s) return { okClock: false, clockDelta: 0, okReach: false, maxForkReachM: 0 };
+    if (!s) return { okClock: false, clockDelta: 0, okReach: false, maxForkReachM: 0, okShuttle: false, shuttleDelta: 0 };
     const tBefore = s.simClockSec;
     s.tick(0.42, performance.now()); // simulates 210 ms frame at 2x speed (> 250 ms old clamp)
     const clockDelta = s.simClockSec - tBefore;
-    // Advance until at least one ACR hits full extension / early retraction and record max |forkExtend|
+    const shl0 = s.robots.find((r) => r.id === 'SHL-01');
+    const sx0 = shl0 ? shl0.pos.x : 0;
+    const sz0 = shl0 ? shl0.pos.z : 0;
+    // Advance 300 simulated seconds (6000 × 50 ms substeps) to verify ACR fork reach AND
+    // confirm both 4-Way Shuttles continuously complete Vertical Lifter transfers without stalling
     let maxForkReachM = 0;
-    for (let k = 0; k < 160; k++) {
+    let maxShuttleMove = 0;
+    const shl1 = s.robots.find((r) => r.id === 'SHL-02');
+    const p0Before = shl0 ? shl0.pickCounter : 0;
+    const p1Before = shl1 ? shl1.pickCounter : 0;
+    for (let k = 0; k < 6000; k++) {
       s.tick(0.05, performance.now());
       for (const r of s.robots) {
         if (r.kind === 'acr') maxForkReachM = Math.max(maxForkReachM, Math.abs(r.forkExtend));
       }
+      if (shl0) {
+        maxShuttleMove = Math.max(maxShuttleMove, Math.hypot(shl0.pos.x - sx0, shl0.pos.z - sz0));
+      }
     }
+    const shl0Transfers = shl0 ? shl0.pickCounter - p0Before : 0;
+    const shl1Transfers = shl1 ? shl1.pickCounter - p1Before : 0;
     return {
       okClock: Math.abs(clockDelta - 0.42) < 1e-4,
       clockDelta: Number(clockDelta.toFixed(4)),
       okReach: maxForkReachM >= 1.62 && maxForkReachM <= 1.85,
       maxForkReachM: Number(maxForkReachM.toFixed(3)),
+      okShuttle: maxShuttleMove > 1.5 && shl0Transfers >= 5 && shl1Transfers >= 5,
+      shuttleDelta: `${maxShuttleMove.toFixed(2)}m (SHL-01:+${shl0Transfers}, SHL-02:+${shl1Transfers} transfers / 300s)`,
     };
   });
   check(
@@ -179,6 +223,11 @@ try {
     'ACR 2-stage telescopic fork reaches 1.70 m narrow-aisle rack row center',
     physicsChecks.okReach,
     `maxForkReach=${physicsChecks.maxForkReachM}m`,
+  );
+  check(
+    '4-Way Pallet Shuttles navigate X/Z rails & arbitrate Vertical Lifter without deadlock (300 s)',
+    physicsChecks.okShuttle,
+    physicsChecks.shuttleDelta,
   );
 
   // Label pill click opens 8-level high-bay Rack A1 panel
@@ -193,23 +242,11 @@ try {
   );
   await closePanel();
 
-  // Zone quick-jumps + verify quality switch preserves camera position (no Canvas remount!)
+  // Zone quick-jumps
   await page.locator('.vw-bottombar').getByRole('button', { name: 'ACR Racks', exact: true }).click();
   await page.waitForTimeout(1300);
   heading = await panelHeading();
   check('Zone "ACR Racks" focuses ACR-02 panel', heading.includes('ACR-02'), heading);
-
-  const camBefore = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
-  await page.getByRole('button', { name: 'Med', exact: true }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: 'Low', exact: true }).click();
-  await page.waitForTimeout(400);
-  const camAfter = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
-  const camMoved =
-    !camBefore || !camAfter
-      ? 999
-      : Math.hypot(camBefore[0] - camAfter[0], camBefore[1] - camAfter[1], camBefore[2] - camAfter[2]);
-  check('switching quality preserves camera position (<0.5 m drift)', camMoved < 0.5, `drift=${camMoved.toFixed(3)}m`);
 
   await page.locator('#vw-follow-robot-btn').click();
   await page.waitForTimeout(300);
@@ -235,6 +272,37 @@ try {
   heading = await panelHeading();
   check('Zone "Outbound Arm" opens Outbound Station', heading.includes('Outbound Station'), heading);
   await closePanel();
+
+  await page.locator('.vw-bottombar').getByRole('button', { name: '4-Way Shuttle', exact: true }).click();
+  await page.waitForTimeout(600);
+  heading = await panelHeading();
+  check('Zone "4-Way Shuttle" focuses SHL-01 panel', heading.includes('SHL-01'), heading);
+  await closePanel();
+
+  // Direct 3D click on a visible shuttle through the Block C (WS5) hitbox must open robot telemetry
+  await page.getByRole('button', { name: 'Speed ⏸', exact: true }).click();
+  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([14.5, 8.0, -24.2], [-6, 2.8, -28.8]));
+  await page.waitForTimeout(1800);
+  const shuttleTarget = await page.evaluate(() => {
+    const shuttles = (window.__vwRobots || []).filter((r) => r.kind === 'shuttle' && r.z < 1);
+    for (const s of shuttles) {
+      const el = document.elementFromPoint(s.x, s.y);
+      if (el && el.tagName === 'CANVAS') return s;
+    }
+    return null;
+  });
+  if (shuttleTarget) {
+    await page.mouse.click(shuttleTarget.x, shuttleTarget.y);
+    await page.waitForTimeout(500);
+  }
+  heading = await panelHeading();
+  check(
+    'clicking a visible shuttle through Block C hitbox opens robot telemetry (not WS5)',
+    !!shuttleTarget && heading.includes(shuttleTarget.id),
+    shuttleTarget ? `${shuttleTarget.id} → ${heading}` : 'no unobstructed shuttle on screen',
+  );
+  await closePanel();
+  await page.getByRole('button', { name: 'Speed 1×', exact: true }).click();
 
   await page.locator('.vw-bottombar').getByRole('button', { name: 'Dock', exact: true }).click();
   await page.waitForTimeout(600);
@@ -274,20 +342,19 @@ try {
   const h1Vi = await page.locator('.vw-brand h1').innerText();
   const bodyVi = await page.locator('body').innerText();
   check('Language toggle VI translates header & UI (zero vendor brand)', h1Vi.includes('Kho Tự Động 3D') && !brandRegex.test(bodyVi), h1Vi);
-  await page.screenshot({ path: join(__dirname, 'shot-v2-vi-mode.png'), timeout: 120000 });
   await page.locator('#vw-lang-en').click();
   await page.waitForTimeout(250);
 
-  // 6-Stop Guided Tour
+  // 7-Stop Guided Tour
   const tourBtn = (name) => page.locator('.vw-bottombar').getByRole('button', { name, exact: true });
   await tourBtn('Video Guide').click();
   await page.waitForTimeout(400);
   let tourTitle = await page.locator('.vw-tour-title').innerText();
-  check('Guided tour starts at 1 / 6', tourTitle.includes('1 / 6'), tourTitle);
-  await page.locator('.vw-tour-dots button').nth(5).click();
+  check('Guided tour starts at 1 / 7', tourTitle.includes('1 / 7'), tourTitle);
+  await page.locator('.vw-tour-dots button').nth(6).click();
   await page.waitForTimeout(400);
   tourTitle = await page.locator('.vw-tour-title').innerText();
-  check('Guided tour jumps to stop 6 / 6', tourTitle.includes('6 / 6'), tourTitle);
+  check('Guided tour jumps to stop 7 / 7', tourTitle.includes('7 / 7'), tourTitle);
   await tourBtn('Stop tour').click();
   await page.waitForTimeout(250);
 

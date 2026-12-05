@@ -55,7 +55,12 @@ export function CameraRig() {
     if (followRobotId && controls) {
       const r = getRobot(followRobotId);
       if (r) {
-        const focusY = r.kind === 'acr' ? Math.max(2.4, r.liftY * 0.75) : 1.0;
+        const focusY =
+          r.kind === 'acr'
+            ? Math.max(2.4, r.liftY * 0.75)
+            : r.kind === 'shuttle'
+              ? r.shuttleY + 0.7
+              : 1.0;
         const desiredTgt = new THREE.Vector3(r.pos.x, focusY, r.pos.z);
 
         if (lastFollowedId.current !== followRobotId || !lastFollowPos.current) {

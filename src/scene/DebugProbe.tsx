@@ -31,7 +31,14 @@ export function DebugProbe() {
     window.__vwRobots = [...sim.robots]
       .sort((a, b) => b.pos.z - a.pos.z)
       .map((r) => {
-        const targetY = r.kind === 'acr' ? 8.8 : r.kind === 'forklift' ? 1.15 : 0.65;
+        const targetY =
+          r.kind === 'acr'
+            ? 8.8
+            : r.kind === 'forklift'
+              ? 1.15
+              : r.kind === 'shuttle'
+                ? r.shuttleY + 0.45
+                : 0.65;
         v.current.set(r.pos.x, targetY, r.pos.z).project(camera);
         return {
           id: r.id,
