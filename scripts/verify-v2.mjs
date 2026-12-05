@@ -63,16 +63,19 @@ try {
         ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
         : [],
   });
-  const page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
+  const errors = [];
+  const t0 = Date.now();
+  const attachErrorListeners = (p) => {
+    p.on('pageerror', (e) => errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s pageerror: ${e}`));
+    p.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s console: ${m.text()}`);
+    });
+  };
+  let page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
   // Slow-environment harness: first frame ~23 s, SimReady decode ~115 s,
   // screenshots ~43 s on SwiftShader — keep every default action timeout at 120 s.
   page.setDefaultTimeout(120000);
-  const errors = [];
-  const t0 = Date.now();
-  page.on('pageerror', (e) => errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s pageerror: ${e}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s console: ${m.text()}`);
-  });
+  attachErrorListeners(page);
 
   const panelHeading = () =>
     page.locator('.vw-panel h2').innerText().catch(() => '(no panel)');
@@ -132,7 +135,24 @@ try {
   await page.waitForTimeout(1600);
   await page.screenshot({ path: join(__dirname, 'shot-v3-shuttle-block.png'), timeout: 120000 });
 
-  // --- Phase B (?quality=low): Fast Interactive Suite ---
+  // Verify quality switches (High -> Med -> Low) preserve camera position without remounting Canvas
+  const camBefore = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
+  await page.getByRole('button', { name: 'Med', exact: true }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Low', exact: true }).click();
+  await page.waitForTimeout(400);
+  const camAfter = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
+  const camMoved =
+    !camBefore || !camAfter
+      ? 999
+      : Math.hypot(camBefore[0] - camAfter[0], camBefore[1] - camAfter[1], camBefore[2] - camAfter[2]);
+  check('switching quality preserves camera position (<0.5 m drift)', camMoved < 0.5, `drift=${camMoved.toFixed(3)}m`);
+
+  // --- Phase B (?quality=low): Fast Interactive Suite on fresh page (releases Phase A KTX2 GPU buffers) ---
+  await page.close();
+  page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
+  page.setDefaultTimeout(120000);
+  attachErrorListeners(page);
   await page.goto(`${BASE}/?quality=low&tourManual=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__vwFirstFrameMs !== undefined, null, { timeout: 60000 });
   await page.waitForTimeout(800);
@@ -167,10 +187,14 @@ try {
     const shl0 = s.robots.find((r) => r.id === 'SHL-01');
     const sx0 = shl0 ? shl0.pos.x : 0;
     const sz0 = shl0 ? shl0.pos.z : 0;
-    // Advance until at least one ACR hits full extension and SHL-01 moves along Block C rails
+    // Advance 300 simulated seconds (6000 × 50 ms substeps) to verify ACR fork reach AND
+    // confirm both 4-Way Shuttles continuously complete Vertical Lifter transfers without stalling
     let maxForkReachM = 0;
     let maxShuttleMove = 0;
-    for (let k = 0; k < 160; k++) {
+    const shl1 = s.robots.find((r) => r.id === 'SHL-02');
+    const p0Before = shl0 ? shl0.pickCounter : 0;
+    const p1Before = shl1 ? shl1.pickCounter : 0;
+    for (let k = 0; k < 6000; k++) {
       s.tick(0.05, performance.now());
       for (const r of s.robots) {
         if (r.kind === 'acr') maxForkReachM = Math.max(maxForkReachM, Math.abs(r.forkExtend));
@@ -179,13 +203,15 @@ try {
         maxShuttleMove = Math.max(maxShuttleMove, Math.hypot(shl0.pos.x - sx0, shl0.pos.z - sz0));
       }
     }
+    const shl0Transfers = shl0 ? shl0.pickCounter - p0Before : 0;
+    const shl1Transfers = shl1 ? shl1.pickCounter - p1Before : 0;
     return {
       okClock: Math.abs(clockDelta - 0.42) < 1e-4,
       clockDelta: Number(clockDelta.toFixed(4)),
       okReach: maxForkReachM >= 1.62 && maxForkReachM <= 1.85,
       maxForkReachM: Number(maxForkReachM.toFixed(3)),
-      okShuttle: maxShuttleMove > 1.5,
-      shuttleDelta: Number(maxShuttleMove.toFixed(2)),
+      okShuttle: maxShuttleMove > 1.5 && shl0Transfers >= 5 && shl1Transfers >= 5,
+      shuttleDelta: `${maxShuttleMove.toFixed(2)}m (SHL-01:+${shl0Transfers}, SHL-02:+${shl1Transfers} transfers / 300s)`,
     };
   });
   check(
@@ -199,9 +225,9 @@ try {
     `maxForkReach=${physicsChecks.maxForkReachM}m`,
   );
   check(
-    '4-Way Pallet Shuttle navigates Block C orthogonal X/Z rails',
+    '4-Way Pallet Shuttles navigate X/Z rails & arbitrate Vertical Lifter without deadlock (300 s)',
     physicsChecks.okShuttle,
-    `maxDisp=${physicsChecks.shuttleDelta}m`,
+    physicsChecks.shuttleDelta,
   );
 
   // Label pill click opens 8-level high-bay Rack A1 panel
@@ -216,23 +242,11 @@ try {
   );
   await closePanel();
 
-  // Zone quick-jumps + verify quality switch preserves camera position (no Canvas remount!)
+  // Zone quick-jumps
   await page.locator('.vw-bottombar').getByRole('button', { name: 'ACR Racks', exact: true }).click();
   await page.waitForTimeout(1300);
   heading = await panelHeading();
   check('Zone "ACR Racks" focuses ACR-02 panel', heading.includes('ACR-02'), heading);
-
-  const camBefore = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
-  await page.getByRole('button', { name: 'Med', exact: true }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: 'Low', exact: true }).click();
-  await page.waitForTimeout(400);
-  const camAfter = await page.evaluate(() => window.__vwCameraPos && window.__vwCameraPos());
-  const camMoved =
-    !camBefore || !camAfter
-      ? 999
-      : Math.hypot(camBefore[0] - camAfter[0], camBefore[1] - camAfter[1], camBefore[2] - camAfter[2]);
-  check('switching quality preserves camera position (<0.5 m drift)', camMoved < 0.5, `drift=${camMoved.toFixed(3)}m`);
 
   await page.locator('#vw-follow-robot-btn').click();
   await page.waitForTimeout(300);

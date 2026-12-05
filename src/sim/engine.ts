@@ -819,6 +819,8 @@ function createSim(): Sim {
     }
   }
 
+  let lifterOwnerId: string | null = null;
+
   function tickShuttle(r: RobotState, dt: number, boost: number): void {
     const spd = r.speed * boost;
     const dropX = sb.lifterX - 1.5;
@@ -915,13 +917,24 @@ function createSim(): Sim {
         break;
       }
       case 'droppingAtLifter': {
-        // Call the Vertical Pallet Lifter to this shuttle's level before lowering the pallet
+        // Exclusive arbitration: only one shuttle may command the shared Vertical Pallet Lifter at a time.
+        if (lifterOwnerId === null) {
+          lifterOwnerId = r.id;
+        }
+        if (lifterOwnerId !== r.id) {
+          r.task = `Queued for Vertical Lifter at Level ${r.targetLevel + 1}`;
+          r.taskVi = `Chờ lượt Thang nâng đứng tại Tầng ${r.targetLevel + 1}`;
+          r.phaseLabel = 'Queued for pallet lifter';
+          r.phaseLabelVi = 'Chờ lượt thang nâng';
+          break;
+        }
+
         const targetLiftY = r.shuttleY;
         const dy = targetLiftY - state.lifterY;
         if (Math.abs(dy) > 0.04) {
           state.lifterY += Math.sign(dy) * Math.min(Math.abs(dy), 1.8 * boost * dt);
-          r.task = `Waiting for Vertical Lifter at Level ${r.targetLevel + 1}`;
-          r.taskVi = `Chờ Thang nâng đứng tới Tầng ${r.targetLevel + 1}`;
+          r.task = `Calling Vertical Lifter to Level ${r.targetLevel + 1}`;
+          r.taskVi = `Gọi Thang nâng đứng tới Tầng ${r.targetLevel + 1}`;
           r.phaseLabel = 'Syncing with pallet lifter';
           r.phaseLabelVi = 'Đồng bộ thang nâng đứng';
         } else {
@@ -940,6 +953,7 @@ function createSim(): Sim {
             state.totalPicks++;
             state.completedOrders++;
             state.pickHistorySec.push(state.simClockSec);
+            lifterOwnerId = null;
             // Pick next deterministic column & non-center lane on this shuttle's level
             const nextCol = (r.pickCounter * 5 + r.targetLevel * 3) % sb.cols;
             const nonCenterLanes = [0, 1, 3, 4];
@@ -968,18 +982,24 @@ function createSim(): Sim {
       state.pickHistorySec.shift();
     }
 
-    let lifterClaimed = false;
+    // Release ownership defensively if the owning shuttle left droppingAtLifter
+    if (lifterOwnerId !== null) {
+      const owner = robots.find((r) => r.id === lifterOwnerId);
+      if (!owner || owner.shuttlePhase !== 'droppingAtLifter') {
+        lifterOwnerId = null;
+      }
+    }
+
     for (const r of robots) {
       if (r.kind === 'acr') tickAcr(r, stepDt, waveBoost);
       else if (r.kind === 'amr') tickAmr(r, stepDt, waveBoost);
       else if (r.kind === 'forklift') tickForklift(r, stepDt, waveBoost);
-      else {
-        if (r.shuttlePhase === 'droppingAtLifter') lifterClaimed = true;
-        tickShuttle(r, stepDt, waveBoost);
-      }
+      else tickShuttle(r, stepDt, waveBoost);
     }
-    // When no shuttle is actively transferring at the lifter, smoothly shuttle pallets down to floor level (0.25 m)
-    if (!lifterClaimed) {
+
+    // When no shuttle holds or is queued for the Vertical Pallet Lifter, smoothly descend to floor outfeed level (0.25 m)
+    const anyQueuedForLifter = robots.some((r) => r.kind === 'shuttle' && r.shuttlePhase === 'droppingAtLifter');
+    if (lifterOwnerId === null && !anyQueuedForLifter) {
       const floorY = sb.levels[0] ?? 0.25;
       const dy = floorY - state.lifterY;
       if (Math.abs(dy) > 0.02) {
