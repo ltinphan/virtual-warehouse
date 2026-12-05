@@ -72,6 +72,7 @@ function AcrUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 4.8, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -152,6 +153,7 @@ function AmrUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 0.75, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -234,6 +236,7 @@ function ForkliftUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 1.25, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -339,6 +342,7 @@ function ShuttleUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 0.5, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });

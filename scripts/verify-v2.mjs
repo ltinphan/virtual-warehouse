@@ -279,6 +279,31 @@ try {
   check('Zone "4-Way Shuttle" focuses SHL-01 panel', heading.includes('SHL-01'), heading);
   await closePanel();
 
+  // Direct 3D click on a visible shuttle through the Block C (WS5) hitbox must open robot telemetry
+  await page.getByRole('button', { name: 'Speed ⏸', exact: true }).click();
+  await page.evaluate(() => window.__vwFlyTo && window.__vwFlyTo([14.5, 8.0, -24.2], [-6, 2.8, -28.8]));
+  await page.waitForTimeout(1800);
+  const shuttleTarget = await page.evaluate(() => {
+    const shuttles = (window.__vwRobots || []).filter((r) => r.kind === 'shuttle' && r.z < 1);
+    for (const s of shuttles) {
+      const el = document.elementFromPoint(s.x, s.y);
+      if (el && el.tagName === 'CANVAS') return s;
+    }
+    return null;
+  });
+  if (shuttleTarget) {
+    await page.mouse.click(shuttleTarget.x, shuttleTarget.y);
+    await page.waitForTimeout(500);
+  }
+  heading = await panelHeading();
+  check(
+    'clicking a visible shuttle through Block C hitbox opens robot telemetry (not WS5)',
+    !!shuttleTarget && heading.includes(shuttleTarget.id),
+    shuttleTarget ? `${shuttleTarget.id} → ${heading}` : 'no unobstructed shuttle on screen',
+  );
+  await closePanel();
+  await page.getByRole('button', { name: 'Speed 1×', exact: true }).click();
+
   await page.locator('.vw-bottombar').getByRole('button', { name: 'Dock', exact: true }).click();
   await page.waitForTimeout(600);
   heading = await panelHeading();

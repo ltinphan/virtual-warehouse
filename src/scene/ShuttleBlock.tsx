@@ -5,6 +5,7 @@ import { sim } from '../sim/engine';
 import { SHUTTLE_BLOCK, slotFilled } from '../sim/layout';
 import { useUI, type Quality } from '../sim/store';
 import { SimReadyProp } from './SimReadyModels';
+import { robotInsideZoneHit } from './hitPriority';
 import { makeCardboardTexture } from './textures';
 
 const PALLET_FILL: Record<Quality, number> = { high: 0.72, medium: 0.54, low: 0.36 };
@@ -164,14 +165,17 @@ export function ShuttleBlock() {
 
   return (
     <group>
-      {/* Block C Click Hitbox -> WS5 Station Panel */}
+      {/* Block C Click Hitbox -> WS5 Station Panel (yields to any robot hitbox on the same ray) */}
       <mesh
         position={[sb.x, sb.rackHeight / 2, sb.z]}
         onClick={(e) => {
+          // Let shuttle/robot hitboxes inside Block C receive the click instead of the block-wide box
+          if (robotInsideZoneHit(e)) return;
           e.stopPropagation();
           select({ type: 'station', id: 'WS5' });
         }}
         onPointerOver={(e) => {
+          if (robotInsideZoneHit(e)) return;
           e.stopPropagation();
           document.body.style.cursor = 'pointer';
         }}
