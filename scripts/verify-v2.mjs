@@ -177,6 +177,10 @@ try {
     JSON.stringify(fleetCounts),
   );
 
+  // Storage KPI must exclude Block C's reserved X cross-aisle: 1,536 rack bays + 192 pallet slots
+  const kpiText = await page.locator('.vw-kpi-strip').innerText().catch(() => '');
+  check('Storage KPI = 1,728 bays (Block C cross-aisle excluded)', kpiText.includes('1,728 bays'), kpiText.replace(/\s+/g, ' ').slice(0, 120));
+
   // Verify 2x substepped simulation clock, ACR 1.70 m fork reach, and 4-Way Shuttle orthogonal X/Z travel
   const physicsChecks = await page.evaluate(() => {
     const s = window.__vwSim;

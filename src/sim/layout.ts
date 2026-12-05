@@ -125,6 +125,13 @@ export const SHUTTLE_BLOCK: ShuttleBlock = (generated as unknown as { shuttleBlo
   rackHeight: 6.4,
 };
 
+/** Center lane of Block C is the open 4-way X cross-aisle (main rail into the lifter) — never storage. */
+export const SHUTTLE_CROSS_AISLE_LANE = Math.floor(SHUTTLE_BLOCK.lanes / 2);
+
+/** Usable Block C pallet slots: cols × storage lanes (all lanes except the cross-aisle) × levels. */
+export const SHUTTLE_STORAGE_SLOTS =
+  SHUTTLE_BLOCK.cols * (SHUTTLE_BLOCK.lanes - 1) * SHUTTLE_BLOCK.levels.length;
+
 export interface CameraPreset {
   name: string;
   pos: [number, number, number];

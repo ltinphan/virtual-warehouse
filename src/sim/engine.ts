@@ -15,6 +15,8 @@ import {
   LOOPS,
   RACK_ROWS,
   SHUTTLE_BLOCK,
+  SHUTTLE_CROSS_AISLE_LANE,
+  SHUTTLE_STORAGE_SLOTS,
   type AcrAisle,
   type Loop,
 } from './layout';
@@ -97,8 +99,12 @@ export interface WesMetrics {
 }
 
 const TOTAL_BAYS =
-  RACK_ROWS.reduce((acc, r) => acc + r.levels * r.slotsPerLevel, 0) +
-  SHUTTLE_BLOCK.cols * SHUTTLE_BLOCK.lanes * SHUTTLE_BLOCK.levels.length;
+  RACK_ROWS.reduce((acc, r) => acc + r.levels * r.slotsPerLevel, 0) + SHUTTLE_STORAGE_SLOTS;
+
+/** Block C storage lanes (every lane except the center X cross-aisle). */
+const SHUTTLE_STORAGE_LANES = Array.from({ length: SHUTTLE_BLOCK.lanes }, (_, i) => i).filter(
+  (i) => i !== SHUTTLE_CROSS_AISLE_LANE,
+);
 
 function roundedRectCurve(loop: Loop, y: number): THREE.CatmullRomCurve3 {
   const { x0, z0, x1, z1, corner: r } = loop;
@@ -954,9 +960,9 @@ function createSim(): Sim {
             state.completedOrders++;
             state.pickHistorySec.push(state.simClockSec);
             lifterOwnerId = null;
-            // Pick next deterministic column & non-center lane on this shuttle's level
+            // Pick next deterministic column & storage lane (never the cross-aisle) on this shuttle's level
             const nextCol = (r.pickCounter * 5 + r.targetLevel * 3) % sb.cols;
-            const nonCenterLanes = [0, 1, 3, 4];
+            const nonCenterLanes = SHUTTLE_STORAGE_LANES;
             const nextLane = nonCenterLanes[(r.pickCounter + r.targetLevel) % nonCenterLanes.length];
             r.laneIndex = nextLane;
             r.targetX = colX(nextCol);

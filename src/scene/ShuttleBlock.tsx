@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { sim } from '../sim/engine';
-import { SHUTTLE_BLOCK, slotFilled } from '../sim/layout';
+import { SHUTTLE_BLOCK, SHUTTLE_CROSS_AISLE_LANE, slotFilled } from '../sim/layout';
 import { useUI, type Quality } from '../sim/store';
 import { SimReadyProp } from './SimReadyModels';
 import { robotInsideZoneHit } from './hitPriority';
@@ -113,7 +113,7 @@ export function ShuttleBlock() {
       for (let c = 0; c < sb.cols; c++) {
         const cx = startX + c * sb.colPitch;
         for (let l = 0; l < sb.lanes; l++) {
-          if (l === 2) continue; // Center lane is the open 4-way X cross-aisle
+          if (l === SHUTTLE_CROSS_AISLE_LANE) continue; // Center lane is the open 4-way X cross-aisle
           if (!slotFilled(`C-L${lv}`, l, c, fill)) continue;
           const cz = startZ + l * sb.lanePitch;
           dummy.position.set(cx, y + 0.07, cz);

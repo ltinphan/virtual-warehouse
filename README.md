@@ -11,13 +11,13 @@ Interactive 3D Automated Storage & Retrieval System (ASRS) virtual warehouse bui
 
 ---
 
-## Layout & Equipment (`108 m × 70 m × 10.8 m` · `1,776` Storage Bays)
+## Layout & Equipment (`108 m × 70 m × 10.8 m` · `1,728` Storage Bays)
 
 - **High-Bay ASRS Tote Storage — Blocks A & B (8 Levels · 9.6 m · 1,536 Bays)**:
   - 8 narrow-aisle rows (`A1–A4`, `B1–B4`, `3.40 m` center pitch, `1.45 m` frame depth) × 8 levels (`0.90 m – 8.60 m`) × 24 bays with unobstructed `0.90 m` ground clearance so low-profile Latent AMRs pass directly underneath the racks.
   - Unified `600 × 400 × 300 mm` (`0.60 × 0.30 × 0.40 m`) tote envelope across CAD, Blender, racks, and conveyors.
-- **High-Density 4-Way Pallet Shuttle Storage — Block C (4 Levels · 6.4 m · 240 Pallet Slots)**:
-  - North high-density Euro pallet block (`12 cols × 5 deep lanes × 4 levels`, `y = 0.25–5.05 m`) with orthogonal galvanized X/Z guide rails connected to an automated **Vertical Pallet Lifter** tower (`x = 5.6 m`) with SimReady outfeed roller conveyor, safety fencing, and HMI kiosk.
+- **High-Density 4-Way Pallet Shuttle Storage — Block C (4 Levels · 6.4 m · 192 Pallet Slots)**:
+  - North high-density Euro pallet block (`12 cols × 5 deep lanes × 4 levels`: 4 storage lanes + 1 center X cross-aisle, `y = 0.25–5.05 m`) with orthogonal galvanized X/Z guide rails connected to an automated **Vertical Pallet Lifter** tower (`x = 5.6 m`) with SimReady outfeed roller conveyor, safety fencing, and HMI kiosk.
 - **4-Tier Collaborative Autonomous Fleet (14 Units)**:
   - **6 Twin-Mast 9.6 m Telescopic CTU/ACRs (`ACR-01..06`, `ctu_acr.glb`)**: Sculpted industrial CTU chassis + 9.6 m twin-mast extension, 2-stage cascading telescopic fork (`1.70 m` reach into neighboring rack rows), and 6 onboard tote buffer trays picking across all 8 rack levels.
   - **4 Under-Rack Latent Shuttle AMRs (`AMR-01..04`, `latent_amr.glb`)**: Low-profile (`0.26 m`) safety-orange latent AMRs gliding under the racks carrying totes (`AMR-01..02`) and SimReady multi-tier mobile tote pods (`AMR-03..04`, `mobile_tote_pod.glb`), with automatic inductive charging.
