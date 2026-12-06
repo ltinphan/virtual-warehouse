@@ -135,7 +135,7 @@ def extract_layout_manifest_from_scene() -> dict:
             }
         )
 
-    station_order = {"WS1": 0, "WS3": 1, "WS2": 2, "WS4": 3}
+    station_order = {"WS1": 0, "WS3": 1, "WS2": 2, "WS4": 3, "WS5": 4}
     stations = []
     for name in sorted(
         (k for k in objs if k.startswith("MARKER_STATION_")),

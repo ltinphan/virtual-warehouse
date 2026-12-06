@@ -8,7 +8,7 @@ Chromium 1255 + SwiftShader (`npm run measure`, `npm run verify:v2`,
 
 | Artifact | Raw | Gzip / Compressed |
 |---|---|---|
-| App code (`dist/assets/index-*.js`) | 101.98 kB | 29.68 kB gzip |
+| App code (`dist/assets/index-*.js`) | 102.75 kB | 29.97 kB gzip |
 | `vendor-three-*.js` (Three.js + GLTF/KTX2/Meshopt) | 894.66 kB | 237.52 kB gzip |
 | `vendor-r3f-*.js` (R3F + drei + React 19 + Zustand) | 402.18 kB | 126.20 kB gzip |
 | CSS + Rolldown runtime | 10.68 kB | 2.89 kB gzip |
@@ -25,11 +25,11 @@ Chromium 1255 + SwiftShader (`npm run measure`, `npm run verify:v2`,
 | High | 1280×800 | 676 ms | 1 / 0 / 4 | 976 | ~332.0k | 0 |
 | Low | 800×500 | 647 ms | 2 / 1 / 2 | 620 | ~107.2k | 0 |
 
-## v3 End-to-End Verification (`npm run verify:v2` — 23/23 PASS & `npm run verify:v11` — 18/18 PASS)
+## v3 End-to-End Verification (`npm run verify:v2` — 25/25 PASS & `npm run verify:v11` — 18/18 PASS)
 
 - Zero forbidden vendor branding (`Next Robotics`, `FindW`, `HaiPort`, `HaiPick`, `HAI Robotics`, `SYNCDOT`) across document title, EN & VI DOM, `src/`, `tools/`, `cad/`, `README.md`, `THIRD_PARTY_NOTICES.md`, and `src/sim/generated-layout.json`.
 - All 36 mounted High-tier `.glb` assets (`5` Blender kits + `4` sculpted articulated robots + `3` OpenRobotics Gazebo Fuel + `24` NVIDIA SimReady LOD3) decode with `0` errors.
-- 4-tier 14-unit fleet (`6 ACR + 4 Latent AMR + 2 Forklift AGV + 2 4-Way Shuttle`) verified live, including Block C orthogonal X/Z shuttle travel (`maxDisp=3.06 m`) and Vertical Pallet Lifter elevation sync.
+- 4-tier 14-unit fleet (`6 ACR + 4 Latent AMR + 2 Forklift AGV + 2 4-Way Shuttle`) verified live, including 300 s dual-shuttle Vertical Lifter arbitration (`SHL-01: +12`, `SHL-02: +14` transfers with zero deadlock), direct 3D shuttle selection through the Block C hitbox, and accurate `1,728 bays` storage capacity KPI (`1,536` ACR rack bays + `192` usable Block C pallet slots excluding the X cross-aisle).
 - All 18 `v1.1` interaction regression checks (`npm run verify:v11`, updated to 10 pills & 7 tour stops) pass with `0` errors.
 
 ---
