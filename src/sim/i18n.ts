@@ -24,6 +24,7 @@ export interface Copy {
   liftHeight: string;
   bufferLoad: string;
   battery: string;
+  shuttleBatteryNote: string;
   speed: string;
   zoneRoute: string;
   uptime: string;
@@ -73,6 +74,7 @@ export const COPY: Record<Lang, Copy> = {
     liftHeight: 'Mast / fork height',
     bufferLoad: 'Carried load',
     battery: 'Battery',
+    shuttleBatteryNote: 'Display-only — resets when low instead of charging.',
     speed: 'Travel speed',
     zoneRoute: 'Assigned zone',
     uptime: 'Session uptime',
@@ -126,6 +128,7 @@ export const COPY: Record<Lang, Copy> = {
     liftHeight: 'Độ cao cụm nâng',
     bufferLoad: 'Tải đang mang',
     battery: 'Dung lượng pin',
+    shuttleBatteryNote: 'Chỉ mang tính hiển thị — khi yếu sẽ tự đặt lại thay vì sạc.',
     speed: 'Tốc độ di chuyển',
     zoneRoute: 'Khu vực hoạt động',
     uptime: 'Thời gian chạy',

@@ -830,6 +830,11 @@ function createSim(): Sim {
   function tickShuttle(r: RobotState, dt: number, boost: number): void {
     const spd = r.speed * boost;
     const dropX = sb.lifterX - 1.5;
+    // Shuttle battery is display-only by design (deliberate sim simplification):
+    // it drains slowly (0.015/s) and resets 32% -> 96% in one tick instead of
+    // running a charge cycle. Unlike ACR/AMR, the 4-way shuttle has no
+    // toCharger/charging mode — Block C has no charge point. Do not "fix"
+    // this by adding one without a Block C charger to divert to.
     r.battery = Math.max(30, r.battery - dt * 0.015);
     if (r.battery <= 32) r.battery = 96;
 

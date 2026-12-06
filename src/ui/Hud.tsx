@@ -132,6 +132,7 @@ function RobotPanel({ id }: { id: string }) {
       <div className="bar" title={`${copy.battery}: ${Math.round(snap.battery)}%`}>
         <div style={{ width: `${Math.round(snap.battery)}%` }} />
       </div>
+      {snap.kind === 'shuttle' && <p className="vw-panel-note">{copy.shuttleBatteryNote}</p>}
       <p className="vw-panel-note">
         <strong>{copy.simAssetBadge}:</strong> {snap.assetSource}
       </p>

@@ -60,4 +60,16 @@ This repository includes optimized `.glb` conversions of open-source 3D industri
 ## 3. Custom-Articulated Robot Fleet & Clean-Room Assets
 
 - **`public/models/robots/`** (`ctu_acr.glb`, `latent_amr.glb`, `forklift_agv.glb`, `four_way_shuttle.glb`): Built from user-supplied industrial robot `.obj` shells processed in Blender 4.0.2 (`tools/process_v3_assets.py`) with custom clean-room PBR materials, metric 1:1 scaling, articulated moving joints (`ACR_Lift_Carriage`, `ACR_Fork_Stage1/2`, `K50_Lift_Deck`, `AGV_Forks`, `Shuttle_Lift_Deck`), and Meshopt compression.
+
+Per-shell record (source paths are relative to the `process_v3_assets.py` source root; import settings from `tools/process_v3_assets.py`):
+
+| Source shell (`.obj`) | Output (`.glb`) | Import (scale / rotation) | Articulated joints | Base-shell source / license |
+|---|---|---|---|---|
+| `uploaded_models/ctu/CTU.obj` | `ctu_acr.glb` | 3.45× / +90° | `ACR_Lift_Carriage`, `ACR_Fork_Stage1/2` | **To be confirmed by author** |
+| `uploaded_models/latent_agv/57561acfdc58441081e73afa8dd0b7dd.obj` | `latent_amr.glb` | 0.92× / 0° | `K50_Lift_Deck` | **To be confirmed by author** |
+| `uploaded_models/forklift_agv/Forklift AGV.obj` | `forklift_agv.glb` | 2.30× / +90° | `AGV_Forks` | **To be confirmed by author** |
+| `uploaded_models/four_way_shuttle/4-way Shuttle.obj` | `four_way_shuttle.glb` | 1.22× / 0° | `Shuttle_Lift_Deck` | **To be confirmed by author** |
+
+All four shells are decimated to 0.14 and re-shaded with custom clean-room PBR materials; the repo describes the finished robots as "sculpted". That wording covers the author's Blender rework (PBR, scaling, joints) — it does **not** by itself establish the origin or license of the base `.obj` shells, and no origin or license is recorded anywhere in the repo or in `tools/process_v3_assets.py`. Until the author confirms each shell's source and license, treat the base shells as unlicensed third-party material: do not redistribute the source `.obj` files, and do not present the finished `.glb` files as original works beyond the author's own rework. (Requested by PR #3 review 6210236902, M1.)
+
 - **Parametric CAD & Blender Studio (`cad/exports/*.step`, `blender/virtual_warehouse_master.blend`, `public/models/kit/*.glb`):** Original clean-room mechanical works authored for this project.

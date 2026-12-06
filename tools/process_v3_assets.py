@@ -13,6 +13,9 @@ Outputs:
 
 Run:
   blender --background --python tools/process_v3_assets.py -- <source_root>
+  # <source_root> may also come from $VW_V3_SCRATCH, or default to <repo>/scratch/
+  # (see resolve_source_root() below). It must contain uploaded_models/ and
+  # fetched_assets/ (see THIRD_PARTY_NOTICES.md §3 for the asset provenance).
 """
 from __future__ import annotations
 
@@ -31,12 +34,26 @@ FUEL_OUT = REPO_ROOT / "public" / "models" / "fuel"
 ROBOTS_OUT.mkdir(parents=True, exist_ok=True)
 FUEL_OUT.mkdir(parents=True, exist_ok=True)
 
-DEFAULT_SCRATCH = Path(
-    "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
-    "c4dc9dc3-6316-4477-bbb3-e66a4f09224d/scratch"
-)
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-SRC_ROOT = Path(argv[0]) if argv else DEFAULT_SCRATCH
+
+
+def resolve_source_root() -> Path:
+    """Resolve the .obj source root.
+
+    Priority: ``<source_root>`` CLI argument, then the ``VW_V3_SCRATCH``
+    environment variable, then the repo-relative ``scratch/`` directory.
+    (The previously hardcoded devbox path is intentionally gone: the
+    script must be re-runnable on any machine.)
+    """
+    if argv:
+        return Path(argv[0])
+    env_root = os.environ.get("VW_V3_SCRATCH")
+    if env_root:
+        return Path(env_root)
+    return REPO_ROOT / "scratch"
+
+
+SRC_ROOT = resolve_source_root()
 
 
 def reset_scene() -> None:
@@ -617,6 +634,11 @@ def build_warehouse_operator() -> None:
 
 
 def main() -> None:
+    if not SRC_ROOT.exists():
+        raise SystemExit(
+            f"Source root not found: {SRC_ROOT} — pass <source_root> as an argument "
+            "or set the VW_V3_SCRATCH environment variable."
+        )
     print("Processing 4 uploaded industrial robots + 3 Gazebo Fuel assets...")
     build_ctu_acr()
     build_latent_amr()
