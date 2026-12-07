@@ -159,6 +159,15 @@ def extract_layout_manifest_from_scene() -> dict:
             }
         )
 
+    # AMR loop geometry is SAFETY-CRITICAL: the loop rects must keep the AMRs
+    # clear of the rack uprights / end protectors (see scripts/collision-check.mjs).
+    # Collision fix 2026-12-07 (verified by scripts/loop-sweep.mjs, min upright
+    # clearance 0.32 m): loop-a centre (-21.5, -5.5), sizeX 23.0, sizeZ 37.0,
+    # corner 1.6; loop-b centre (10.25, -5.5), sizeX 22.5, sizeZ 37.0, corner 1.6.
+    # The old rects (z0 -18.0, corner 2.6) drove AMRs through the A2/B2 upright
+    # lines and the row end protectors. If the MARKER_LOOP_* objects in
+    # master.blend still carry the old values, a re-sync REVERTS the fix —
+    # move the markers to the values above first.
     loops = []
     for name in sorted(k for k in objs if k.startswith("MARKER_LOOP_")):
         o = objs[name]

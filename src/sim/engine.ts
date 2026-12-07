@@ -82,6 +82,14 @@ export interface RobotState {
   to: THREE.Vector3;
   divertT: number;
   divertDur: number;
+  /** Optional mid-point of a two-leg divert (from -> divertVia -> to), used so
+   * a charger divert can route around a structure instead of cutting through
+   * it. Null = single straight leg. */
+  divertVia: THREE.Vector3 | null;
+  /** Current leg of a two-leg divert: 0 = from -> via, 1 = via -> to. */
+  divertLeg: number;
+  /** Divert travel speed (m/s) — reused for both legs of a two-leg divert. */
+  divertSpeed: number;
   resumeU: number;
   chargerIndex: number;
 }
@@ -128,7 +136,18 @@ function deterministicBayX(aisleIdx: number, step: number): number {
   const aisle = ACR_AISLES[aisleIdx];
   const span = aisle.xMax - aisle.xMin;
   const slot = ((aisleIdx * 7 + step * 5 + 3) % 18) / 17;
-  return aisle.xMin + slot * span;
+  const rawX = aisle.xMin + slot * span;
+  // Snap to the nearest rack-tote slot centre so the 0.44 m wide fork never
+  // passes within 0.2625 m of a rack upright (fork half-width 0.22 m + upright
+  // half 0.0425 m). Slot centres sit exactly mid-bay, 0.5 m from either upright
+  // (Racks.tsx: totes at row.x - length/2 + gap * (s + 0.5), gap = 1.0 m).
+  const row = RACK_BY_ID.get(aisle.northRow) ?? RACK_BY_ID.get(aisle.southRow);
+  if (!row) return rawX;
+  const gap = row.length / row.slotsPerLevel;
+  const s = Math.round((rawX - (row.x - row.length / 2)) / gap - 0.5);
+  const snapped =
+    row.x - row.length / 2 + gap * (Math.min(row.slotsPerLevel - 1, Math.max(0, s)) + 0.5);
+  return Math.min(aisle.xMax, Math.max(aisle.xMin, snapped));
 }
 
 function deterministicLevel(aisleIdx: number, step: number): number {
@@ -138,6 +157,40 @@ function deterministicLevel(aisleIdx: number, step: number): number {
 const RACK_BY_ID = new Map(RACK_ROWS.map((r) => [r.id, r]));
 /** Max 2-stage telescopic fork stroke (m) keeping >=20 cm mechanical rail overlap. */
 const MAX_FORK_STROKE_M = 1.85;
+
+/**
+ * CTU (ACR) lift-carriage alignment, measured from public/models/robots/ctu_acr.glb
+ * (see scripts/glb-inspect.mjs) and src/scene/Racks.tsx / src/scene/Amrs.tsx:
+ * - fork plate top sits 0.1475 m above the carriage origin; rack totes rest 0.05 m
+ *   above their beam level, so at the old pick height (carriage = beam level) the
+ *   plate top stabbed 0.0975 m through the tote during extend/retract.
+ * - a carried tote bottom sits 0.15 m above the carriage origin; buffer-tray totes
+ *   rest on the tray level, so at the old stow height (carriage = tray level) the
+ *   carried tote dropped 0.15 m in one frame at the swap.
+ * The carriage therefore stops PICK_CARRIAGE_DROP_M below the beam level at pick
+ * (plate top clears the tote bottom by 0.0325 m) and STOW_CARRIAGE_DROP_M below the
+ * tray level at stow (carried tote bottom lands exactly on the tray tote bottom).
+ */
+const PICK_CARRIAGE_DROP_M = 0.13;
+const STOW_CARRIAGE_DROP_M = 0.15;
+
+/**
+ * ACR fast-charger parking offset: the charger is a 0.88 x 0.78 m cabinet, 2.35 m
+ * tall (public/models/kit/charger_acr.glb). Parking the ACR centre on the cabinet
+ * centre swallowed the mast inside the ACR chassis; the ACR now stops 1.6 m north
+ * of the mast, flank to the charging shoes (z +0.42 m on the cabinet face).
+ */
+const ACR_CHARGER_PARK_OFFSET_M = 1.6;
+/** AMR inductive-charger parking: coil top is 0.102 m (charger_amr.glb); park 0.15 m
+ * south of the pad centre so the AMR rear clears the charger's back pillar. */
+const AMR_CHARGER_COIL_TOP_M = 0.102;
+const AMR_CHARGER_PARK_Z_M = 0.15;
+/** Fork tines are centred 0.34 m ahead of the ACR root along its local +Z
+ * (ctu_acr.glb: carriage origin z +0.34, tines at local z 0.14 / 0.54). The
+ * ACR must therefore stop 0.34 m short of the tote slot centre (in its
+ * direction of travel) so the tines straddle the tote instead of overshooting
+ * it — the outer tine otherwise clips the far bay upright by ~0.03 m. */
+const FORK_CENTRE_OFFSET_M = 0.34;
 
 /**
  * Resolve which rack row (northRow at -Z or southRow at +Z) the ACR's local +X/-X
@@ -214,17 +267,26 @@ function createSim(): Sim {
     const aisle = ACR_AISLES[i];
     const phase = initialPhases[i];
     const lvl = deterministicLevel(i, 1);
-    const bayX = deterministicBayX(i, 1);
-    const startX = phase === 'toTransfer' ? (aisle.xMin + aisle.transferX) * 0.5 : bayX;
-    const targetX = phase === 'toTransfer' ? aisle.transferX : deterministicBayX(i, 2);
+    const slotX = deterministicBayX(i, 1);
+    const slotX2 = deterministicBayX(i, 2);
+    const rawStartX = phase === 'toTransfer' ? (aisle.xMin + aisle.transferX) * 0.5 : slotX;
+    const rawTargetX = phase === 'toTransfer' ? aisle.transferX : slotX2;
     const heading =
       phase === 'toBay' || phase === 'toTransfer'
-        ? targetX >= startX
+        ? rawTargetX >= rawStartX
           ? Math.PI / 2
           : -Math.PI / 2
         : i < 3
           ? -Math.PI / 2
           : Math.PI / 2;
+    // Fork tines sit 0.34 m ahead of the ACR root: stop short of the slot
+    // centre so the tines straddle the tote (see FORK_CENTRE_OFFSET_M).
+    const startX =
+      phase === 'toTransfer' ? rawStartX : slotX - FORK_CENTRE_OFFSET_M * Math.sin(heading);
+    const targetX =
+      phase === 'toTransfer'
+        ? rawTargetX
+        : slotX2 - FORK_CENTRE_OFFSET_M * Math.sign(slotX2 - rawStartX);
     const forkSide: 1 | -1 = i % 2 === 0 ? 1 : -1;
     const { rowId, forkStrokeM, lateralApproachM, worldZSign } = resolveForkTarget(
       heading,
@@ -235,7 +297,7 @@ function createSim(): Sim {
     const startZ = aisle.z + initProgress * worldZSign * lateralApproachM;
     const startLift =
       phase === 'extending' || phase === 'retracting'
-        ? LEVELS[lvl]
+        ? LEVELS[lvl] - PICK_CARRIAGE_DROP_M
         : phase === 'lifting'
           ? LEVELS[Math.max(1, lvl - 1)]
           : 1.05;
@@ -279,6 +341,9 @@ function createSim(): Sim {
       to: new THREE.Vector3(),
       divertT: 0,
       divertDur: 1,
+      divertVia: null,
+      divertLeg: 0,
+      divertSpeed: 1.6,
       resumeU: 0,
       chargerIndex: i < 3 ? 0 : 1,
     });
@@ -331,6 +396,9 @@ function createSim(): Sim {
       to: new THREE.Vector3(),
       divertT: 0,
       divertDur: 1,
+      divertVia: null,
+      divertLeg: 0,
+      divertSpeed: 1.6,
       resumeU: u,
       chargerIndex: i % CHARGERS.length,
     });
@@ -386,6 +454,9 @@ function createSim(): Sim {
       to: new THREE.Vector3(),
       divertT: 0,
       divertDur: 1,
+      divertVia: null,
+      divertLeg: 0,
+      divertSpeed: 1.6,
       resumeU: 0,
       chargerIndex: i,
     });
@@ -442,6 +513,9 @@ function createSim(): Sim {
       to: new THREE.Vector3(),
       divertT: 0,
       divertDur: 1,
+      divertVia: null,
+      divertLeg: 0,
+      divertSpeed: 1.6,
       resumeU: 0,
       chargerIndex: i,
     });
@@ -475,11 +549,43 @@ function createSim(): Sim {
 
   function advanceNextAcrPickTarget(r: RobotState): void {
     r.pickCounter++;
-    r.targetX = deterministicBayX(r.aisleIndex, r.pickCounter);
+    const slotX = deterministicBayX(r.aisleIndex, r.pickCounter);
+    // Stop FORK_CENTRE_OFFSET_M short of the slot centre (in the direction of
+    // travel) so the fork tines — centred 0.34 m ahead of the ACR root — land
+    // on the tote instead of overshooting it.
+    r.targetX = slotX - FORK_CENTRE_OFFSET_M * Math.sign(slotX - r.pos.x);
     r.targetLevel = deterministicLevel(r.aisleIndex, r.pickCounter);
     r.forkSide = r.pickCounter % 2 === 0 ? 1 : -1;
     r.acrPhase = 'toBay';
     r.phaseTimer = 0;
+  }
+
+  /**
+   * Advance a toCharger/toRoute divert. Returns true when the divert finishes.
+   * If r.divertVia is set, the divert runs in two legs (from -> via -> to) so
+   * the path can route around a structure (the ACR transfer buffer) instead
+   * of cutting straight through it. Vertical profile: climb to the target
+   * height in the first half of each leg and descend in the second half, so
+   * an AMR is already up on its charger coil before its footprint reaches it.
+   */
+  function stepDivert(r: RobotState, dt: number, boost: number): boolean {
+    r.divertT += dt * boost;
+    const legEnd = r.divertLeg === 0 && r.divertVia ? r.divertVia : r.to;
+    const k = Math.min(1, r.divertT / r.divertDur);
+    r.pos.lerpVectors(r.from, legEnd, k);
+    const yFrac = legEnd.y > r.from.y ? Math.min(1, k * 2) : Math.max(0, (k - 0.5) * 2);
+    r.pos.y = r.from.y + (legEnd.y - r.from.y) * yFrac;
+    const dir = new THREE.Vector3().subVectors(legEnd, r.from);
+    if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
+    if (k < 1) return false;
+    if (r.divertLeg === 0 && r.divertVia) {
+      r.divertLeg = 1;
+      r.from.copy(r.divertVia);
+      r.divertT = 0;
+      r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / r.divertSpeed);
+      return false;
+    }
+    return true;
   }
 
   function tickAcr(r: RobotState, dt: number, boost: number): void {
@@ -487,17 +593,15 @@ function createSim(): Sim {
     const spd = r.speed * boost;
 
     if (r.mode === 'toCharger' || r.mode === 'toRoute') {
-      r.divertT += dt * boost;
-      const k = Math.min(1, r.divertT / r.divertDur);
-      r.pos.lerpVectors(r.from, r.to, k);
-      const dir = new THREE.Vector3().subVectors(r.to, r.from);
-      if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
+      const done = stepDivert(r, dt, boost);
       r.task = r.mode === 'toCharger' ? 'Diverting to ACR fast charger' : 'Re-entering high-bay aisle';
       r.taskVi = r.mode === 'toCharger' ? 'Di chuyển ra trụ sạc nhanh ACR' : 'Quay lại lối đi kệ cao';
       r.phaseLabel = r.mode === 'toCharger' ? 'Heading to 48V mast' : 'Returning to aisle';
       r.phaseLabelVi = r.mode === 'toCharger' ? 'Đi sạc nhanh' : 'Về tuyến kệ';
-      if (k >= 1) {
+      if (done) {
         r.mode = r.mode === 'toCharger' ? 'charging' : 'route';
+        r.divertVia = null;
+        r.divertLeg = 0;
       }
       return;
     }
@@ -512,7 +616,17 @@ function createSim(): Sim {
         r.mode = 'toRoute';
         r.from.copy(r.pos);
         r.to.set(aisle.transferX, 0, aisle.z);
-        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.6);
+        // Two-leg return: west/east along the charger row, then north up the
+        // transfer lane — the straight line would cut the buffer tower posts.
+        const ch = ACR_CHARGERS[r.chargerIndex];
+        r.divertVia = new THREE.Vector3(
+          aisle.transferX,
+          0,
+          ch.z + ACR_CHARGER_PARK_OFFSET_M,
+        );
+        r.divertLeg = 0;
+        r.divertSpeed = 1.6;
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.divertVia) / r.divertSpeed);
         r.divertT = 0;
       }
       return;
@@ -541,7 +655,10 @@ function createSim(): Sim {
       }
       case 'lifting': {
         const activeRow = resolveForkRow(r.heading, r.forkSide, aisle);
-        const targetY = LEVELS[r.targetLevel];
+        // Stop the carriage PICK_CARRIAGE_DROP_M below the beam level so the
+        // fork plate top (carriage + 0.1475 m) clears the rack tote bottom
+        // (beam level + 0.05 m) instead of stabbing through the tote.
+        const targetY = LEVELS[r.targetLevel] - PICK_CARRIAGE_DROP_M;
         const dy = targetY - r.liftY;
         const liftSpd = 2.8 * boost * dt;
         if (Math.abs(dy) <= liftSpd) {
@@ -602,7 +719,10 @@ function createSim(): Sim {
       }
       case 'lowering': {
         const slotIdx = Math.min(r.maxTotes - 1, r.carriedTotes);
-        const trayY = 0.85 + slotIdx * 0.66;
+        // Stop the carriage STOW_CARRIAGE_DROP_M below the tray level so the
+        // carried tote bottom (carriage + 0.15 m) lands exactly on the
+        // buffer-tray tote bottom instead of dropping 0.15 m at the swap.
+        const trayY = 0.85 + slotIdx * 0.66 - STOW_CARRIAGE_DROP_M;
         const dy = trayY - r.liftY;
         const liftSpd = 3.0 * boost * dt;
         r.task = `Stowing tote into onboard buffer tray #${slotIdx + 1}`;
@@ -667,8 +787,20 @@ function createSim(): Sim {
             const ch = ACR_CHARGERS[r.chargerIndex];
             r.mode = 'toCharger';
             r.from.copy(r.pos);
-            r.to.set(ch.x, 0, ch.z);
-            r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.6);
+            // Park beside the charger mast, not on top of it (see
+            // ACR_CHARGER_PARK_OFFSET_M): the cabinet is 0.88 x 0.78 m.
+            r.to.set(ch.x, 0, ch.z + ACR_CHARGER_PARK_OFFSET_M);
+            // Two-leg divert: south down the transfer lane first, then
+            // west/east along the charger row — the straight line from the
+            // transfer point clips the buffer tower posts by up to 0.078 m.
+            r.divertVia = new THREE.Vector3(
+              aisle.transferX,
+              0,
+              ch.z + ACR_CHARGER_PARK_OFFSET_M,
+            );
+            r.divertLeg = 0;
+            r.divertSpeed = 1.6;
+            r.divertDur = Math.max(1.2, r.from.distanceTo(r.divertVia) / r.divertSpeed);
             r.divertT = 0;
           }
         }
@@ -713,27 +845,30 @@ function createSim(): Sim {
         r.resumeU = r.u;
         r.from.copy(r.pos);
         const ch = CHARGERS[r.chargerIndex];
-        r.to.set(ch.x, 0, ch.z);
-        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.5);
+        // Park on the inductive coil (top 0.102 m) and 0.15 m south of the pad
+        // centre so the AMR rear clears the charger's back pillar.
+        r.to.set(ch.x, AMR_CHARGER_COIL_TOP_M, ch.z + AMR_CHARGER_PARK_Z_M);
+        r.divertVia = null;
+        r.divertLeg = 0;
+        r.divertSpeed = 1.5;
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / r.divertSpeed);
         r.divertT = 0;
       }
     } else if (r.mode === 'toCharger' || r.mode === 'toRoute') {
-      r.divertT += dt * boost;
-      const k = Math.min(1, r.divertT / r.divertDur);
-      r.pos.lerpVectors(r.from, r.to, k);
-      const dir = new THREE.Vector3().subVectors(r.to, r.from);
-      if (dir.lengthSq() > 0.001) r.heading = Math.atan2(dir.x, dir.z);
+      const done = stepDivert(r, dt, boost);
       r.task = r.mode === 'toCharger' ? 'Heading to inductive floor pad' : 'Rejoining under-rack shuttle loop';
       r.taskVi = r.mode === 'toCharger' ? 'Di chuyển tới đế sạc cảm ứng' : 'Nhập lại tuyến gầm kệ';
       r.phaseLabel = r.mode === 'toCharger' ? 'Unloaded · To charger' : 'Returning to loop';
       r.phaseLabelVi = r.mode === 'toCharger' ? 'Không tải · Đi sạc' : 'Quay lại tuyến';
-      if (k >= 1) {
+      if (done) {
         if (r.mode === 'toCharger') {
           r.mode = 'charging';
         } else {
           r.mode = 'route';
           r.u = r.resumeU;
         }
+        r.divertVia = null;
+        r.divertLeg = 0;
       }
     } else if (r.mode === 'charging') {
       r.battery = Math.min(100, r.battery + 8.5 * dt);
@@ -745,7 +880,10 @@ function createSim(): Sim {
         r.mode = 'toRoute';
         r.from.copy(r.pos);
         r.to.copy(curve.getPointAt(r.resumeU));
-        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / 1.5);
+        r.divertVia = null;
+        r.divertLeg = 0;
+        r.divertSpeed = 1.5;
+        r.divertDur = Math.max(1.2, r.from.distanceTo(r.to) / r.divertSpeed);
         r.divertT = 0;
       }
     }

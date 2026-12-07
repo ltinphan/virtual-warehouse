@@ -131,7 +131,10 @@ function AmrUnit({ id }: { id: string }) {
     const r = getRobot(id);
     const g = group.current;
     if (!r || !g) return;
-    g.position.set(r.pos.x, 0, r.pos.z);
+    // r.pos.y is 0 on the loop and 0.102 m while parked on the inductive
+    // charger coil (engine.ts: AMR_CHARGER_COIL_TOP_M) — use it, not a
+    // hardcoded 0, so the AMR sits on the coil instead of sinking into it.
+    g.position.set(r.pos.x, r.pos.y, r.pos.z);
     g.rotation.y = r.heading;
 
     if (podMount.current) {
@@ -179,11 +182,14 @@ function AmrUnit({ id }: { id: string }) {
 
       {kit && <primitive object={kit} />}
 
-      {/* Compact mobile tote rack carried by AMR-03 / AMR-04 on Med/High */}
+      {/* Compact mobile tote rack carried by AMR-03 / AMR-04 on Med/High.
+          Height 0.52 m: pod top (mount 0.27 + 0.04 + 0.52 = 0.83 m) clears the
+          0.90 m beam bottom (0.8575 m) when the AMR passes under a rack row;
+          0.58 m clipped it by ~0.03 m. */}
       <group ref={podMount} position={[0, 0.26, 0]}>
         <SimReadyProp
           file="models/simready/mobile_tote_pod.glb"
-          targetHeight={0.58}
+          targetHeight={0.52}
           position={[0, 0.04, 0]}
           lowDetail={lowDetail}
         />
