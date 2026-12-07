@@ -11,6 +11,7 @@ import { DebugProbe } from './DebugProbe';
 import { Dock } from './Dock';
 import { Hotspots } from './Hotspots';
 import { Racks } from './Racks';
+import { ShuttleBlock } from './ShuttleBlock';
 import { Stations } from './Stations';
 import { StatsProbe } from './StatsProbe';
 import { Structure } from './Structure';
@@ -248,6 +249,7 @@ export function WarehouseScene() {
 
       <Structure />
       <Racks />
+      <ShuttleBlock />
       <Dock />
       <Stations />
       <Amrs />

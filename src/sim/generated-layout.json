@@ -194,12 +194,24 @@
       "kind": "pallet",
       "name": "Pallet Staging Zone",
       "nameVi": "B\u00e3i T\u1eadp K\u1ebft Pallet Dock",
-      "descEn": "Dock pallet staging lanes served by SimReady autonomous counterbalance forklifts",
-      "descVi": "L\u00e0n t\u1eadp k\u1ebft pallet xu\u1ea5t nh\u1eadp ph\u1ee5c v\u1ee5 b\u1edfi xe n\u00e2ng t\u1ef1 h\u00e0nh SimReady",
+      "descEn": "Dock pallet staging lanes served by autonomous stacker AGVs and forklifts",
+      "descVi": "L\u00e0n t\u1eadp k\u1ebft pallet xu\u1ea5t nh\u1eadp ph\u1ee5c v\u1ee5 b\u1edfi xe n\u00e2ng t\u1ef1 h\u00e0nh AGV & forklift",
       "x": 33.0,
       "z": -5.0,
       "rate": 36,
       "queue": 5
+    },
+    {
+      "id": "WS5",
+      "kind": "shuttle-block",
+      "name": "4-Way Shuttle Block C",
+      "nameVi": "Kh\u1ed1i K\u1ec7 Shuttle 4 H\u01b0\u1edbng C",
+      "descEn": "4-level high-density Euro pallet block (192 slots) with vertical lifter & dual 4-way shuttles",
+      "descVi": "Kh\u1ed1i k\u1ec7 pallet m\u1eadt \u0111\u1ed9 cao 4 t\u1ea7ng (192 \u00f4) c\u00f3 thang n\u00e2ng \u0111\u1ee9ng & 2 xe con thoi 4 h\u01b0\u1edbng",
+      "x": -8.0,
+      "z": -28.8,
+      "rate": 52,
+      "queue": 7
     }
   ],
   "loops": [
@@ -345,6 +357,23 @@
       "xDock": 46.8
     }
   ],
+  "shuttleBlock": {
+    "id": "C",
+    "x": -8.0,
+    "z": -28.8,
+    "cols": 12,
+    "lanes": 5,
+    "colPitch": 2.0,
+    "lanePitch": 1.4,
+    "levels": [
+      0.25,
+      1.85,
+      3.45,
+      5.05
+    ],
+    "lifterX": 5.6,
+    "rackHeight": 6.4
+  },
   "presets": [
     {
       "name": "Overview",

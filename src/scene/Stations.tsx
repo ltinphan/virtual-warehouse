@@ -4,7 +4,12 @@ import * as THREE from 'three';
 import { sim } from '../sim/engine';
 import { ACR_CHARGERS, CHARGERS, CONVEYORS, STATIONS, type Station as StationDef } from '../sim/layout';
 import { useUI } from '../sim/store';
-import { SimReadyRoboticArm, useBlenderKitClone } from './SimReadyModels';
+import {
+  SimReadyProp,
+  SimReadyRoboticArm,
+  WarehouseOperator,
+  useBlenderKitClone,
+} from './SimReadyModels';
 import { makeCardboardTexture } from './textures';
 
 /** Sample a closed polyline (x/z points) by arc length, 0..1. */
@@ -57,10 +62,11 @@ function StationHitBox({ station, w = 5.5, h = 4.2, d = 4.6 }: { station: Statio
   );
 }
 
-/** WS1: Blender-modeled Simultaneous 4-Tote Vertical Loader (`multi_tote_loader.glb`). */
+/** WS1: Simultaneous 4-Tote Vertical Loader (`multi_tote_loader.glb`) + SimReady Roller Conveyors & Safety Fencing. */
 function LoaderStation({ station }: { station: StationDef }) {
   const quality = useUI((s) => s.quality);
-  const kit = useBlenderKitClone('models/kit/multi_tote_loader.glb', [], quality !== 'low');
+  const lowDetail = quality === 'low';
+  const kit = useBlenderKitClone('models/kit/multi_tote_loader.glb', [], !lowDetail);
   const extractor = useMemo(() => kit?.getObjectByName('MTL_Extractor') ?? null, [kit]);
 
   // Driven by the wave-boosted sim clock so the extractor freezes while paused and scales with speed + Peak Wave.
@@ -73,16 +79,58 @@ function LoaderStation({ station }: { station: StationDef }) {
 
   return (
     <group position={[station.x, 0, station.z]}>
-      <StationHitBox station={station} w={6.2} h={4.8} d={4.6} />
+      <StationHitBox station={station} w={6.6} h={4.8} d={5.0} />
       {kit && <primitive object={kit} />}
+
+      {/* SimReady powered roller conveyor outfeed, wire-mesh safety enclosure & HMI kiosk */}
+      <SimReadyProp
+        file="models/simready/conveyor_straight.glb"
+        targetHeight={1.15}
+        position={[3.4, 0, -1.6]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/safety_fence_panel.glb"
+        targetHeight={1.7}
+        position={[-2.9, 0, 0.8]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/safety_fence_door.glb"
+        targetHeight={2.05}
+        position={[-1.4, 0, 2.45]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/floor_impact_guard.glb"
+        targetHeight={0.28}
+        position={[2.4, 0, 2.25]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/hmi_touch_kiosk.glb"
+        targetHeight={1.28}
+        position={[1.5, 0, 2.55]}
+        rotation={[0, -0.35, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/tote_lidded_blue.glb"
+        targetHeight={0.34}
+        position={[3.4, 0.92, -1.6]}
+        lowDetail={lowDetail}
+      />
     </group>
   );
 }
 
-/** WS3: Blender-modeled U-Shaped Goods-to-Person Station (`upick_station.glb`). */
+/** WS3: U-Shaped Goods-to-Person Station + SimReady Deluxe Packing Bench, Barcode Peripherals, Put-Wall & Operator. */
 function UPickingStation({ station }: { station: StationDef }) {
   const quality = useUI((s) => s.quality);
-  const kit = useBlenderKitClone('models/kit/upick_station.glb', ['UPick_Light_Strip'], quality !== 'low');
+  const lowDetail = quality === 'low';
+  const kit = useBlenderKitClone('models/kit/upick_station.glb', ['UPick_Light_Strip'], !lowDetail);
   const lightStrip = useMemo(
     () => (kit?.getObjectByName('UPick_Light_Strip') as THREE.Mesh | undefined) ?? null,
     [kit],
@@ -98,17 +146,70 @@ function UPickingStation({ station }: { station: StationDef }) {
 
   return (
     <group position={[station.x, 0, station.z]}>
-      <StationHitBox station={station} w={7.5} h={3.8} d={5.2} />
+      <StationHitBox station={station} w={7.8} h={3.8} d={5.4} />
       {kit && <primitive object={kit} />}
+
+      {/* SimReady GTP Packing Bench + Barcode Printer/Scanner + Put-Wall + Curved Roller Feed */}
+      <SimReadyProp
+        file="models/simready/packing_workstation_deluxe.glb"
+        targetHeight={2.05}
+        position={[3.9, 0, 0.35]}
+        rotation={[0, Math.PI, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/picking_shelf_unit.glb"
+        targetHeight={2.15}
+        position={[-4.2, 0, 0.5]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/barcode_printer.glb"
+        targetHeight={0.34}
+        position={[3.2, 0.88, 0.25]}
+        rotation={[0, Math.PI, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/barcode_scanner.glb"
+        targetHeight={0.32}
+        position={[4.4, 0.88, 0.25]}
+        rotation={[0, Math.PI, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/tote_crate_blue.glb"
+        targetHeight={0.28}
+        position={[3.8, 0.88, 0.35]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/conveyor_curve_90.glb"
+        targetHeight={1.15}
+        position={[-6.4, 0, -4.2]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/hmi_touch_kiosk.glb"
+        targetHeight={1.25}
+        position={[-2.9, 0, 2.4]}
+        rotation={[0, 0.4, 0]}
+        lowDetail={lowDetail}
+      />
+      {/* 1:1 Warehouse Operator with hard hat at the GTP picking bench */}
+      <WarehouseOperator position={[3.8, 0, 1.45]} rotationY={Math.PI} lowDetail={lowDetail} />
     </group>
   );
 }
 
-/** WS2: Blender-modeled DWS Vision Tunnel (`outbound_dws_cell.glb`) + SimReady Robotic Arm Cell. */
+/** WS2: Outbound Cell with SimReady 5-Sided DWS Vision Conveyor, 6-Axis Robotic Arm + Vacuum Gripper & Safety Fencing. */
 function OutboundLoopStation({ station }: { station: StationDef }) {
   const armTurret = useRef<THREE.Group>(null);
   const quality = useUI((s) => s.quality);
-  const kit = useBlenderKitClone('models/kit/outbound_dws_cell.glb', [], quality !== 'low');
+  const lowDetail = quality === 'low';
+  const kit = useBlenderKitClone('models/kit/outbound_dws_cell.glb', [], !lowDetail);
   const cardboardTex = useMemo(() => makeCardboardTexture(), []);
   const boxMat = useMemo(
     () => new THREE.MeshStandardMaterial({ map: cardboardTex, roughness: 0.82 }),
@@ -124,38 +225,133 @@ function OutboundLoopStation({ station }: { station: StationDef }) {
 
   return (
     <group position={[station.x, 0, station.z]}>
-      <StationHitBox station={station} w={8.5} h={3.8} d={5.2} />
+      <StationHitBox station={station} w={9.0} h={3.8} d={5.6} />
       {kit && <primitive object={kit} />}
 
+      {/* Real NVIDIA SimReady 5-sided DWS Vision Scanner over Powered Roller Conveyor */}
+      <SimReadyProp
+        file="models/simready/conveyor_dws_gantry.glb"
+        targetHeight={2.35}
+        position={[-4.8, 0, -2.1]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+
+      {/* Robotic Arm Palletizing Cell with Vacuum EOAT Gripper & Wire-Mesh Safety Perimeter */}
       <group position={[1.8, 0, 0.4]}>
         <group ref={armTurret} position={[0, 0.7, 0]}>
-          <SimReadyRoboticArm lowDetail={quality === 'low'} />
+          <SimReadyRoboticArm lowDetail={lowDetail} />
         </group>
-        <mesh position={[1.85, 0.08, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.25, 0.16, 1.1]} />
-          <meshStandardMaterial color="#8c5a2b" roughness={0.85} />
-        </mesh>
-        <mesh position={[1.85, 0.52, 0]} castShadow material={boxMat}>
-          <boxGeometry args={[1.05, 0.72, 0.9]} />
-        </mesh>
+        {!lowDetail ? (
+          <SimReadyProp
+            file="models/simready/pallet_boxes_loaded.glb"
+            targetHeight={0.86}
+            position={[1.85, 0, 0]}
+            lowDetail={lowDetail}
+          />
+        ) : (
+          <>
+            <mesh position={[1.85, 0.08, 0]} castShadow receiveShadow>
+              <boxGeometry args={[1.25, 0.16, 1.1]} />
+              <meshStandardMaterial color="#8c5a2b" roughness={0.85} />
+            </mesh>
+            <mesh position={[1.85, 0.52, 0]} castShadow material={boxMat}>
+              <boxGeometry args={[1.05, 0.72, 0.9]} />
+            </mesh>
+          </>
+        )}
+        <SimReadyProp
+          file="models/simready/safety_fence_panel.glb"
+          targetHeight={1.7}
+          position={[0.4, 0, 2.1]}
+          lowDetail={lowDetail}
+        />
+        <SimReadyProp
+          file="models/simready/safety_fence_panel.glb"
+          targetHeight={1.7}
+          position={[1.75, 0, 2.1]}
+          lowDetail={lowDetail}
+        />
+        <SimReadyProp
+          file="models/simready/safety_fence_panel.glb"
+          targetHeight={1.7}
+          position={[3.1, 0, 0.7]}
+          rotation={[0, Math.PI / 2, 0]}
+          lowDetail={lowDetail}
+        />
       </group>
+
+      <SimReadyProp
+        file="models/simready/hmi_touch_kiosk.glb"
+        targetHeight={1.25}
+        position={[-1.4, 0, 2.3]}
+        rotation={[0, 0.25, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/barcode_printer.glb"
+        targetHeight={0.34}
+        position={[-2.2, 0.92, 0.55]}
+        lowDetail={lowDetail}
+      />
+      <WarehouseOperator position={[-2.2, 0, 1.65]} rotationY={Math.PI} lowDetail={lowDetail} />
     </group>
   );
 }
 
-/** WS4: Pallet Staging Zone Kiosk & Hit Target. */
+/** WS4: Pallet Staging Zone Kiosk, Real SimReady Stacked/Wrapped Pallets & Guardrails. */
 function PalletStagingStation({ station }: { station: StationDef }) {
+  const quality = useUI((s) => s.quality);
+  const lowDetail = quality === 'low';
   return (
     <group position={[station.x, 0, station.z]}>
       <StationHitBox station={station} w={6.5} h={3.2} d={8.0} />
-      <mesh position={[0, 0.75, 0]} castShadow>
-        <boxGeometry args={[0.14, 1.5, 0.14]} />
-        <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.4} />
-      </mesh>
-      <mesh position={[0, 1.55, 0]} rotation={[0, -Math.PI / 4, 0]} castShadow>
-        <boxGeometry args={[0.62, 0.42, 0.06]} />
-        <meshStandardMaterial color="#0b3d91" emissive="#0284c7" emissiveIntensity={0.75} />
-      </mesh>
+      {lowDetail ? (
+        <>
+          <mesh position={[0, 0.75, 0]} castShadow>
+            <boxGeometry args={[0.14, 1.5, 0.14]} />
+            <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.4} />
+          </mesh>
+          <mesh position={[0, 1.55, 0]} rotation={[0, -Math.PI / 4, 0]} castShadow>
+            <boxGeometry args={[0.62, 0.42, 0.06]} />
+            <meshStandardMaterial color="#0b3d91" emissive="#0284c7" emissiveIntensity={0.75} />
+          </mesh>
+        </>
+      ) : (
+        <SimReadyProp
+          file="models/simready/hmi_touch_kiosk.glb"
+          targetHeight={1.32}
+          position={[0, 0, 0]}
+          rotation={[0, -Math.PI / 4, 0]}
+          lowDetail={lowDetail}
+        />
+      )}
+      <SimReadyProp
+        file="models/simready/pallet_boxes_loaded.glb"
+        targetHeight={0.85}
+        position={[-1.4, 0, -2.5]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/pallet_wrapped.glb"
+        targetHeight={0.76}
+        position={[-1.4, 0, 7.2]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/steel_guardrail.glb"
+        targetHeight={1.0}
+        position={[-4.2, 0, -2.5]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/steel_guardrail.glb"
+        targetHeight={1.0}
+        position={[-4.2, 0, 2.5]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
     </group>
   );
 }
@@ -170,6 +366,71 @@ function ChargerAmrUnit({ x, z }: { x: number; z: number }) {
   const quality = useUI((s) => s.quality);
   const kit = useBlenderKitClone('models/kit/charger_amr.glb', [], quality !== 'low');
   return <group position={[x, 0, z]}>{kit && <primitive object={kit} />}</group>;
+}
+
+/** Real NVIDIA SimReady 3-bay autonomous robot charging bank + highway guardrails & bollards. */
+function IndustrialSafetyProps() {
+  const quality = useUI((s) => s.quality);
+  const lowDetail = quality === 'low';
+  if (lowDetail) return null;
+
+  return (
+    <group>
+      {/* 3-Bay SimReady Industrial Robot Charging Station Bank at Smart Charging Zone */}
+      <SimReadyProp
+        file="models/simready/robot_charger_bank.glb"
+        targetHeight={1.65}
+        position={[41.0, 0, 30.8]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/floor_impact_guard.glb"
+        targetHeight={0.28}
+        position={[36.4, 0, 29.8]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+      <SimReadyProp
+        file="models/simready/floor_impact_guard.glb"
+        targetHeight={0.28}
+        position={[45.6, 0, 29.8]}
+        rotation={[0, Math.PI / 2, 0]}
+        lowDetail={lowDetail}
+      />
+
+      {/* Orange Steel Highway Guardrails bordering pedestrian walkway & AMR corridor */}
+      {[-38, -22, -4, 14, 30].map((gx) => (
+        <SimReadyProp
+          key={gx}
+          file="models/simready/steel_guardrail.glb"
+          targetHeight={0.98}
+          position={[gx, 0, 28.4]}
+          lowDetail={lowDetail}
+        />
+      ))}
+
+      {/* Yellow Steel Safety Bollards protecting high-bay rack corners */}
+      {[
+        [-38.8, -22.2],
+        [-38.8, -12.0],
+        [-13.2, -22.2],
+        [-13.2, -12.0],
+        [-8.8, -22.2],
+        [-8.8, -12.0],
+        [16.8, -22.2],
+        [16.8, -12.0],
+      ].map(([bx, bz], i) => (
+        <SimReadyProp
+          key={i}
+          file="models/fuel/safety_bollard.glb"
+          targetHeight={0.96}
+          position={[bx, 0, bz]}
+          lowDetail={lowDetail}
+        />
+      ))}
+    </group>
+  );
 }
 
 function Conveyor({ points }: { points: Array<[number, number]> }) {
@@ -251,9 +512,9 @@ export function Stations() {
           <UPickingStation key={s.id} station={s} />
         ) : s.kind === 'loop-out' ? (
           <OutboundLoopStation key={s.id} station={s} />
-        ) : (
+        ) : s.kind === 'pallet' ? (
           <PalletStagingStation key={s.id} station={s} />
-        ),
+        ) : null,
       )}
 
       {CONVEYORS.map((c) => (
@@ -267,6 +528,8 @@ export function Stations() {
       {ACR_CHARGERS.map((c) => (
         <ChargerAcrUnit key={c.id} x={c.x} z={c.z} />
       ))}
+
+      <IndustrialSafetyProps />
     </group>
   );
 }

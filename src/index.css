@@ -366,6 +366,11 @@ button {
   transform: rotate(45deg);
 }
 
+.vw-minimap-legend i.shl {
+  background: #7c3aed;
+  border-radius: 2px;
+}
+
 .vw-minimap-hide {
   border: 0;
   background: transparent;

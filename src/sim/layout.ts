@@ -47,7 +47,7 @@ export function slotFilled(rowId: string, level: number, slot: number, fill: num
   return (h >>> 0) / 4294967295 < fill;
 }
 
-export type StationKind = 'loader' | 'u-pick' | 'loop-out' | 'pallet';
+export type StationKind = 'loader' | 'u-pick' | 'loop-out' | 'pallet' | 'shuttle-block';
 
 export interface Station {
   id: string;
@@ -98,6 +98,39 @@ export interface ForkliftLane {
 }
 
 export const FORKLIFT_LANES: ForkliftLane[] = generated.forkliftLanes;
+
+export interface ShuttleBlock {
+  id: string;
+  x: number;
+  z: number;
+  cols: number;
+  lanes: number;
+  colPitch: number;
+  lanePitch: number;
+  levels: number[];
+  lifterX: number;
+  rackHeight: number;
+}
+
+export const SHUTTLE_BLOCK: ShuttleBlock = (generated as unknown as { shuttleBlock: ShuttleBlock }).shuttleBlock ?? {
+  id: 'C',
+  x: -8.0,
+  z: -28.8,
+  cols: 12,
+  lanes: 5,
+  colPitch: 2.0,
+  lanePitch: 1.4,
+  levels: [0.25, 1.85, 3.45, 5.05],
+  lifterX: 5.6,
+  rackHeight: 6.4,
+};
+
+/** Center lane of Block C is the open 4-way X cross-aisle (main rail into the lifter) — never storage. */
+export const SHUTTLE_CROSS_AISLE_LANE = Math.floor(SHUTTLE_BLOCK.lanes / 2);
+
+/** Usable Block C pallet slots: cols × storage lanes (all lanes except the cross-aisle) × levels. */
+export const SHUTTLE_STORAGE_SLOTS =
+  SHUTTLE_BLOCK.cols * (SHUTTLE_BLOCK.lanes - 1) * SHUTTLE_BLOCK.levels.length;
 
 export interface CameraPreset {
   name: string;
@@ -159,6 +192,15 @@ export const ZONES: ZonePreset[] = [
     select: { type: 'station', id: 'WS2' },
   },
   {
+    id: 'zone-shuttle',
+    name: '4-Way Shuttle',
+    labelEn: '4-Way Shuttle',
+    labelVi: 'Shuttle 4 Hướng',
+    pos: [14.5, 8.0, -24.2],
+    target: [SHUTTLE_BLOCK.x + 2, 2.8, SHUTTLE_BLOCK.z],
+    select: { type: 'robot', id: 'SHL-01' },
+  },
+  {
     id: 'zone-dock',
     name: 'Dock Forklifts',
     labelEn: 'Dock',
@@ -182,6 +224,7 @@ export interface Hotspot {
 export const HOTSPOTS: Hotspot[] = [
   { id: 'hs-rack-a', label: 'Rack Block A', labelVi: 'Khối Kệ A · 8 tầng', pos: [rackA1.x - 2, RACK_HEIGHT + 1.0, rackA1.z], select: { type: 'rack', id: rackA1.id } },
   { id: 'hs-rack-b', label: 'Rack Block B', labelVi: 'Khối Kệ B · 8 tầng', pos: [rackB1.x + 2, RACK_HEIGHT + 1.0, rackB1.z], select: { type: 'rack', id: rackB1.id } },
+  { id: 'hs-shuttle', label: '4-Way Shuttle Block C', labelVi: 'Khối Kệ Shuttle 4 Hướng C', pos: [SHUTTLE_BLOCK.x, SHUTTLE_BLOCK.rackHeight + 1.0, SHUTTLE_BLOCK.z], select: { type: 'station', id: 'WS5' } },
   { id: 'hs-ws1', label: 'Inbound Station', labelVi: 'Trạm Nạp Đa Thùng', pos: [ws1?.x ?? -34, 5.4, ws1?.z ?? 19], select: { type: 'station', id: 'WS1' } },
   { id: 'hs-ws3', label: 'U-Shaped Picking', labelVi: 'Trạm Chọn Chữ U', pos: [ws3?.x ?? -10, 4.2, ws3?.z ?? 24], select: { type: 'station', id: 'WS3' } },
   { id: 'hs-ws2', label: 'Outbound Station', labelVi: 'Trạm Xuất Loop & Arm', pos: [ws2?.x ?? 16, 4.2, ws2?.z ?? 24], select: { type: 'station', id: 'WS2' } },
@@ -204,48 +247,56 @@ export const TOUR_STOPS: TourStop[] = [
   {
     name: 'Overview',
     nameVi: 'Toàn cảnh Nhà máy 1:1',
-    caption: 'CAD + Blender 1:1 ASRS Digital Twin: 8-level high-bay racks, 9.6 m ACRs, under-rack K50 AMRs, and 5 dock bays.',
-    captionVi: 'Bản sao số nhà máy ASRS tỷ lệ 1:1 (CAD + Blender): kệ cao 8 tầng, ACR 9,6m, AMR chui gầm kệ và 5 cửa Dock.',
+    caption: 'Photorealistic 1:1 ASRS Digital Twin: 8-level ACR racks, 4-way pallet shuttle block, latent AMRs, SimReady conveyors & 5 dock bays.',
+    captionVi: 'Bản sao số nhà máy ASRS tỷ lệ 1:1: kệ cao 8 tầng ACR, khối kệ Shuttle 4 hướng, AMR chui gầm, băng tải SimReady và 5 cửa Dock.',
     pos: [48, 42, 56],
     target: [-2, 1.5, -2],
   },
   {
     name: 'High-Bay ACR & Under-Rack AMR',
     nameVi: 'Kệ 8 tầng · ACR 9,6m & AMR gầm thấp',
-    caption: '9.6 m telescopic ACRs pick up to Level 8 while low-profile K50 AMRs travel directly underneath the raised bottom shelf.',
-    captionVi: 'Robot ACR 9,6m vươn càng 2 cấp tới tầng 8 trong khi AMR K50 gầm thấp xuyên thẳng qua gầm tầng kệ 1.',
+    caption: '9.6 m telescopic CTU/ACRs pick up to Level 8 while safety-orange latent AMRs glide underneath the raised bottom shelf.',
+    captionVi: 'Robot ACR 9,6m vươn càng 2 cấp tới tầng 8 trong khi AMR chui gầm chạy thẳng bên dưới tầng kệ 1.',
     pos: [-14, 12.0, 6],
     target: [rackA1.x, 4.8, midAisleZ],
   },
   {
+    name: '4-Way Shuttle High-Density Block C',
+    nameVi: 'Khối Kệ Pallet Shuttle 4 Hướng C',
+    caption: 'Autonomous 4-way pallet shuttles navigate orthogonal X/Z guide rails across 4 dense levels connected to a vertical pallet lifter.',
+    captionVi: 'Xe con thoi 4 hướng tự hành chạy theo hai trục ray X/Z vuông góc trên 4 tầng kệ mật độ cao nối thang nâng pallet đứng.',
+    pos: [14.5, 8.0, -24.2],
+    target: [SHUTTLE_BLOCK.x + 2, 2.8, SHUTTLE_BLOCK.z],
+  },
+  {
     name: 'Multi-Tote Vertical Loader',
     nameVi: 'Trạm nạp/xả đa thùng tự động',
-    caption: 'Blender-modeled 4-tote vertical extractor portal transfers tote batches onto steel induction rollers.',
-    captionVi: 'Tháp nạp 4 thùng đồng thời rút/đẩy lô thùng từ khay ACR sang dàn con lăn thép có rào chắn an toàn.',
+    caption: '4-tote vertical extractor tower flanked by SimReady roller conveyors, wire-mesh safety fencing, and HMI kiosk.',
+    captionVi: 'Tháp nạp/xả 4 thùng đồng thời ghép băng tải con lăn SimReady, hàng rào lưới an toàn và ki-ốt HMI.',
     pos: [-23, 9.5, 34],
     target: [ws1?.x ?? -34, 2.4, ws1?.z ?? 19],
   },
   {
     name: 'U-Shaped Goods-to-Person',
     nameVi: 'Trạm chọn hàng chữ U',
-    caption: 'Ergonomic U-conveyor workstation with Pick-to-Light gantry and 12-cubby order put-wall.',
-    captionVi: 'Trạm chọn hàng chữ U tích hợp giàn đèn Pick-to-Light, màn hình HMI và tường chia đơn 12 hộc.',
+    caption: 'Ergonomic GTP workstation with SimReady packing desk, barcode scanner/printer, Pick-to-Light put-wall, and operator.',
+    captionVi: 'Trạm chọn hàng chữ U tích hợp bàn đóng gói SimReady, máy quét/in mã vạch, kệ chia đơn Pick-to-Light và nhân viên vận hành.',
     pos: [-10, 9.5, 38],
     target: [-10, 1.8, 22],
   },
   {
     name: 'Loop Conveyor, DWS & Robotic Arm',
-    nameVi: 'Loop Conveyor, DWS & Cánh tay Robot',
-    caption: '5-sided DWS laser vision tunnel paired with an NVIDIA SimReady 6-axis robotic arm palletizing cell.',
-    captionVi: 'Hầm quét mã 5 mặt DWS kết hợp cánh tay robot 6 trục NVIDIA SimReady bốc xếp kiện hàng.',
+    nameVi: 'Băng tải DWS & Cánh tay Robot',
+    caption: 'SimReady 5-sided DWS vision conveyor paired with a 6-axis robotic arm with vacuum gripper inside a safety-fenced cell.',
+    captionVi: 'Băng tải hầm quét 5 mặt DWS SimReady kết hợp cánh tay robot 6 trục có giác hút chân không trong khu rào an toàn.',
     pos: [18, 9.5, 38],
     target: [16, 1.8, 22],
   },
   {
     name: 'Freight Dock & Autonomous Forklifts',
-    nameVi: 'Cửa Dock & Xe nâng tự hành',
-    caption: 'Five numbered dock bays with levelers, plain aluminum trailers, and two SimReady counterbalance forklifts.',
-    captionVi: '5 cửa xuất nhập đánh số có sàn nâng thủy lực, container nhôm và 2 xe nâng tự hành SimReady.',
+    nameVi: 'Cửa Dock & Xe nâng AGV tự hành',
+    caption: 'Five numbered dock bays with SimReady safety gates, ramps, freight delivery truck, stacker AGV, and counterbalance forklift.',
+    captionVi: '5 cửa xuất nhập tích hợp cổng an toàn & cầu nâng SimReady, xe tải giao hàng, xe nâng tự hành AGV và xe nâng đối trọng.',
     pos: [22, 10.5, 20],
     target: [39, 2.2, -5],
   },

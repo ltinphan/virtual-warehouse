@@ -24,6 +24,7 @@ export interface Copy {
   liftHeight: string;
   bufferLoad: string;
   battery: string;
+  shuttleBatteryNote: string;
   speed: string;
   zoneRoute: string;
   uptime: string;
@@ -51,7 +52,7 @@ export interface Copy {
 export const COPY: Record<Lang, Copy> = {
   en: {
     title: 'Virtual Warehouse',
-    subtitle: 'CAD + Blender 1:1 ASRS Twin · 8-Level Racks · 6 ACRs (9.6 m) · 4 Under-Rack AMRs',
+    subtitle: '1:1 ASRS Digital Twin · 6 ACRs (9.6 m) · 4 Latent AMRs · 2 Forklift AGVs · 2 Four-Way Shuttles',
     kpiPicksHr: 'Picks / hr',
     kpiActiveOrders: 'Active orders',
     kpiDensity: 'Storage capacity',
@@ -73,6 +74,7 @@ export const COPY: Record<Lang, Copy> = {
     liftHeight: 'Mast / fork height',
     bufferLoad: 'Carried load',
     battery: 'Battery',
+    shuttleBatteryNote: 'Display-only — resets when low instead of charging.',
     speed: 'Travel speed',
     zoneRoute: 'Assigned zone',
     uptime: 'Session uptime',
@@ -104,7 +106,7 @@ export const COPY: Record<Lang, Copy> = {
   },
   vi: {
     title: 'Kho Tự Động 3D',
-    subtitle: 'Bản sao 1:1 CAD + Blender · Kệ 8 tầng · 6 ACR 9,6m · 4 AMR chui gầm',
+    subtitle: 'Bản sao 1:1 ASRS · 6 ACR 9,6m · 4 AMR chui gầm · 2 Xe nâng AGV · 2 Shuttle 4 hướng',
     kpiPicksHr: 'Lượt gắp / giờ',
     kpiActiveOrders: 'Đơn đang xử lý',
     kpiDensity: 'Quy mô ô kệ',
@@ -126,6 +128,7 @@ export const COPY: Record<Lang, Copy> = {
     liftHeight: 'Độ cao cụm nâng',
     bufferLoad: 'Tải đang mang',
     battery: 'Dung lượng pin',
+    shuttleBatteryNote: 'Chỉ mang tính hiển thị — khi yếu sẽ tự đặt lại thay vì sạc.',
     speed: 'Tốc độ di chuyển',
     zoneRoute: 'Khu vực hoạt động',
     uptime: 'Thời gian chạy',

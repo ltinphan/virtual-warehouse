@@ -1,3 +1,39 @@
+# Measurements — Virtual Warehouse v3 (Photorealistic 4-Tier Fleet + 4-Way Shuttle + SimReady & Fuel)
+
+Measured 2026-12-04 on the Ubuntu 24.04 devbox VM (no GPU) with headless
+Chromium 1255 + SwiftShader (`npm run measure`, `npm run verify:v2`,
+`npm run verify:v11`).
+
+## v3 Bundle & 3D Asset Payload
+
+| Artifact | Raw | Gzip / Compressed |
+|---|---|---|
+| App code (`dist/assets/index-*.js`) | 102.75 kB | 29.97 kB gzip |
+| `vendor-three-*.js` (Three.js + GLTF/KTX2/Meshopt) | 894.66 kB | 237.52 kB gzip |
+| `vendor-r3f-*.js` (R3F + drei + React 19 + Zustand) | 402.18 kB | 126.20 kB gzip |
+| CSS + Rolldown runtime | 10.68 kB | 2.89 kB gzip |
+| BasisU KTX2 transcoder (`basis_transcoder.{js,wasm}`) | 584.85 kB | ~265 kB gzip (loaded on demand for SimReady `.glb`) |
+| 7 Blender `.glb` kit modules (`public/models/kit/*.glb`) | 100,504 B (`98.15 KiB`) | Meshopt + quantized |
+| 4 Articulated Robot `.glb` models (`public/models/robots/*.glb`) | 745,284 B (`727.82 KiB`) | Meshopt + quantized |
+| 3 OpenRobotics Gazebo Fuel `.glb` models (`public/models/fuel/*.glb`) | 994,680 B (`971.37 KiB`) | Meshopt + quantized (skipped on `Low`) |
+| 24 NVIDIA SimReady `.glb` models (`public/models/simready/*.glb`) | 4,190,632 B (`4.00 MiB`) | Meshopt + KTX2 (skipped on `Low`) |
+
+## v3 Headless (SwiftShader) — NOT representative of real GPUs
+
+| Quality | Viewport | First frame | FPS (avg/min/max) | Draw calls | Triangles | Console errors |
+|---|---|---|---|---|---|---|
+| High | 1280×800 | 676 ms | 1 / 0 / 4 | 976 | ~332.0k | 0 |
+| Low | 800×500 | 647 ms | 2 / 1 / 2 | 620 | ~107.2k | 0 |
+
+## v3 End-to-End Verification (`npm run verify:v2` — 25/25 PASS & `npm run verify:v11` — 18/18 PASS)
+
+- Zero forbidden vendor branding (`Next Robotics`, `FindW`, `HaiPort`, `HaiPick`, `HAI Robotics`, `SYNCDOT`) across document title, EN & VI DOM, `src/`, `tools/`, `cad/`, `README.md`, `THIRD_PARTY_NOTICES.md`, and `src/sim/generated-layout.json`.
+- All 36 mounted High-tier `.glb` assets (`5` Blender kits + `4` sculpted articulated robots + `3` OpenRobotics Gazebo Fuel + `24` NVIDIA SimReady LOD3) decode with `0` errors.
+- 4-tier 14-unit fleet (`6 ACR + 4 Latent AMR + 2 Forklift AGV + 2 4-Way Shuttle`) verified live, including 300 s dual-shuttle Vertical Lifter arbitration (`SHL-01: +12`, `SHL-02: +14` transfers with zero deadlock), direct 3D shuttle selection through the Block C hitbox, and accurate `1,728 bays` storage capacity KPI (`1,536` ACR rack bays + `192` usable Block C pallet slots excluding the X cross-aisle).
+- All 18 `v1.1` interaction regression checks (`npm run verify:v11`, updated to 10 pills & 7 tour stops) pass with `0` errors.
+
+---
+
 # Measurements — Virtual Warehouse v2 (1:1 CAD + Blender + SimReady Twin)
 
 Measured 2026-12-03/04 on the Ubuntu 24.04 devbox VM (no GPU) with headless

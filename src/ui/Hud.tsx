@@ -75,17 +75,19 @@ function RobotPanel({ id }: { id: string }) {
       ? 'Telescopic ACR'
       : snap.kind === 'amr'
         ? 'Under-Rack AMR'
-        : 'Autonomous Forklift';
+        : snap.kind === 'forklift'
+          ? 'Autonomous Forklift'
+          : '4-Way Pallet Shuttle';
 
   const loadDesc =
     snap.kind === 'acr'
       ? `${snap.carriedTotes} / ${snap.maxTotes} totes`
       : snap.kind === 'amr'
         ? snap.carriedTotes
-          ? '1 tote'
+          ? '1 tote / pod'
           : 'Empty'
         : snap.carriedTotes
-          ? '1 pallet'
+          ? '1 Euro pallet'
           : 'Unloaded';
 
   return (
@@ -130,6 +132,7 @@ function RobotPanel({ id }: { id: string }) {
       <div className="bar" title={`${copy.battery}: ${Math.round(snap.battery)}%`}>
         <div style={{ width: `${Math.round(snap.battery)}%` }} />
       </div>
+      {snap.kind === 'shuttle' && <p className="vw-panel-note">{copy.shuttleBatteryNote}</p>}
       <p className="vw-panel-note">
         <strong>{copy.simAssetBadge}:</strong> {snap.assetSource}
       </p>

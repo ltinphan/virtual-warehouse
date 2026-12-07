@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getRobot, sim, type RobotMode } from '../sim/engine';
 import { useUI } from '../sim/store';
-import { SimReadyForkliftBody, useBlenderKitClone } from './SimReadyModels';
+import { SimReadyForkliftBody, SimReadyProp, useBlenderKitClone } from './SimReadyModels';
 import { makeCardboardTexture } from './textures';
 
 const MODE_COLOR: Record<RobotMode, string> = {
@@ -14,8 +14,9 @@ const MODE_COLOR: Record<RobotMode, string> = {
 };
 
 /**
- * 9.6 m Twin-Mast 6-Tray Telescopic ACR loaded from `public/models/kit/acr_robot_9m6.glb`
- * (authored in Blender 4.x from the parametric CAD spec) with live joint actuation.
+ * 9.6 m Twin-Mast 6-Tray Telescopic CTU/ACR.
+ * Uses the sculpted industrial `models/robots/ctu_acr.glb` on Med/High and
+ * lightweight parametric `models/kit/acr_robot_9m6.glb` on Low tier.
  */
 function AcrUnit({ id }: { id: string }) {
   const group = useRef<THREE.Group>(null);
@@ -24,7 +25,8 @@ function AcrUnit({ id }: { id: string }) {
   const selectedId = useUI((s) => (s.selection?.type === 'robot' ? s.selection.id : null));
   const isSelected = selectedId === id;
 
-  const kit = useBlenderKitClone('models/kit/acr_robot_9m6.glb', ['ACR_Beacon'], quality !== 'low');
+  const modelFile = quality === 'low' ? 'models/kit/acr_robot_9m6.glb' : 'models/robots/ctu_acr.glb';
+  const kit = useBlenderKitClone(modelFile, ['ACR_Beacon'], quality !== 'low');
 
   const rig = useMemo(() => {
     if (!kit) return null;
@@ -70,6 +72,7 @@ function AcrUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 4.8, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -99,17 +102,21 @@ function AcrUnit({ id }: { id: string }) {
 }
 
 /**
- * Low-Profile Under-Rack K50 Shuttle AMR loaded from `public/models/kit/k50_amr.glb`,
- * gliding directly underneath the 0.90 m raised bottom rack shelves.
+ * Low-Profile Under-Rack Latent Shuttle AMR (`models/robots/latent_amr.glb` on Med/High,
+ * `models/kit/k50_amr.glb` on Low), gliding directly underneath the 0.90 m raised bottom rack shelves.
  */
 function AmrUnit({ id }: { id: string }) {
   const group = useRef<THREE.Group>(null);
+  const podMount = useRef<THREE.Group>(null);
   const quality = useUI((s) => s.quality);
   const select = useUI((s) => s.select);
   const selectedId = useUI((s) => (s.selection?.type === 'robot' ? s.selection.id : null));
   const isSelected = selectedId === id;
+  const lowDetail = quality === 'low';
+  const carriesMobilePod = id === 'AMR-03' || id === 'AMR-04';
 
-  const kit = useBlenderKitClone('models/kit/k50_amr.glb', ['K50_Status_LED'], quality !== 'low');
+  const modelFile = lowDetail ? 'models/kit/k50_amr.glb' : 'models/robots/latent_amr.glb';
+  const kit = useBlenderKitClone(modelFile, ['K50_Status_LED'], !lowDetail);
 
   const rig = useMemo(() => {
     if (!kit) return null;
@@ -127,9 +134,14 @@ function AmrUnit({ id }: { id: string }) {
     g.position.set(r.pos.x, 0, r.pos.z);
     g.rotation.y = r.heading;
 
+    if (podMount.current) {
+      podMount.current.position.y = r.liftY;
+      podMount.current.visible = carriesMobilePod && r.carriedTotes > 0 && !lowDetail;
+    }
+
     if (!rig) return;
     if (rig.deck) rig.deck.position.y = r.liftY;
-    if (rig.tote) rig.tote.visible = r.carriedTotes > 0;
+    if (rig.tote) rig.tote.visible = r.carriedTotes > 0 && (!carriesMobilePod || lowDetail);
     if (rig.led && (rig.led.material as THREE.MeshStandardMaterial).color) {
       const mat = rig.led.material as THREE.MeshStandardMaterial;
       mat.color.set(MODE_COLOR[r.mode]);
@@ -141,6 +153,7 @@ function AmrUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 0.75, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -165,11 +178,25 @@ function AmrUnit({ id }: { id: string }) {
       )}
 
       {kit && <primitive object={kit} />}
+
+      {/* Compact mobile tote rack carried by AMR-03 / AMR-04 on Med/High */}
+      <group ref={podMount} position={[0, 0.26, 0]}>
+        <SimReadyProp
+          file="models/simready/mobile_tote_pod.glb"
+          targetHeight={0.58}
+          position={[0, 0.04, 0]}
+          lowDetail={lowDetail}
+        />
+      </group>
     </group>
   );
 }
 
-/** Autonomous Counterbalance Forklift powered by NVIDIA SimReady forklift.glb + textured pallet load. */
+/**
+ * Autonomous Forklift AGV:
+ *  - FLT-01 uses the sculpted unmanned Stacker Forklift AGV (`models/robots/forklift_agv.glb`)
+ *  - FLT-02 uses the NVIDIA SimReady Counterbalance Forklift (`models/simready/forklift.glb`)
+ */
 function ForkliftUnit({ id }: { id: string }) {
   const group = useRef<THREE.Group>(null);
   const forks = useRef<THREE.Group>(null);
@@ -178,6 +205,16 @@ function ForkliftUnit({ id }: { id: string }) {
   const select = useUI((s) => s.select);
   const selectedId = useUI((s) => (s.selection?.type === 'robot' ? s.selection.id : null));
   const isSelected = selectedId === id;
+  const lowDetail = quality === 'low';
+  const useStackerAgv = id === 'FLT-01' && !lowDetail;
+
+  const agvKit = useBlenderKitClone(
+    'models/robots/forklift_agv.glb',
+    [],
+    !lowDetail,
+  );
+  const agvForksNode = useMemo(() => agvKit?.getObjectByName('AGV_Forks') ?? null, [agvKit]);
+
   const cardboardTex = useMemo(() => makeCardboardTexture(), []);
   const boxMat = useMemo(
     () => new THREE.MeshStandardMaterial({ map: cardboardTex, roughness: 0.82 }),
@@ -190,6 +227,7 @@ function ForkliftUnit({ id }: { id: string }) {
     if (!r || !g) return;
     g.position.set(r.pos.x, 0, r.pos.z);
     g.rotation.y = r.heading;
+    if (agvForksNode && useStackerAgv) agvForksNode.position.y = Math.max(0.08, r.liftY);
     if (forks.current) forks.current.position.y = r.liftY;
     if (palletLoad.current) palletLoad.current.visible = r.carriedTotes > 0;
   });
@@ -198,6 +236,7 @@ function ForkliftUnit({ id }: { id: string }) {
     <group ref={group}>
       <mesh
         position={[0, 1.25, 0]}
+        userData={{ robotHitbox: true }}
         onClick={(e) => {
           e.stopPropagation();
           select({ type: 'robot', id });
@@ -221,18 +260,127 @@ function ForkliftUnit({ id }: { id: string }) {
         </mesh>
       )}
 
-      <SimReadyForkliftBody lowDetail={quality === 'low'} />
+      {useStackerAgv && agvKit ? (
+        <primitive object={agvKit} />
+      ) : (
+        <SimReadyForkliftBody lowDetail={lowDetail} />
+      )}
 
-      <group ref={forks} position={[0, 0.2, 1.05]}>
-        <group ref={palletLoad} position={[0, 0.05, 0.18]}>
-          <mesh position={[0, 0.06, 0]} castShadow>
-            <boxGeometry args={[1.18, 0.12, 1.02]} />
-            <meshStandardMaterial color="#8c5a2b" roughness={0.85} />
-          </mesh>
-          <mesh position={[0, 0.56, 0]} castShadow material={boxMat}>
-            <boxGeometry args={[1.08, 0.88, 0.92]} />
-          </mesh>
+      <group ref={forks} position={[0, 0.2, useStackerAgv ? 0.82 : 1.05]}>
+        <group ref={palletLoad} position={[0, 0.05, 0.14]}>
+          {!lowDetail ? (
+            <SimReadyProp
+              file="models/simready/pallet_boxes_loaded.glb"
+              targetHeight={0.88}
+              lowDetail={lowDetail}
+            />
+          ) : (
+            <>
+              <mesh position={[0, 0.06, 0]} castShadow>
+                <boxGeometry args={[1.18, 0.12, 1.02]} />
+                <meshStandardMaterial color="#8c5a2b" roughness={0.85} />
+              </mesh>
+              <mesh position={[0, 0.56, 0]} castShadow material={boxMat}>
+                <boxGeometry args={[1.08, 0.88, 0.92]} />
+              </mesh>
+            </>
+          )}
         </group>
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Autonomous 4-Way Pallet Shuttle (`models/robots/four_way_shuttle.glb`) operating
+ * along orthogonal X & Z guide rails inside Block C across all 4 high-density pallet levels.
+ */
+function ShuttleUnit({ id }: { id: string }) {
+  const group = useRef<THREE.Group>(null);
+  const palletLoad = useRef<THREE.Group>(null);
+  const quality = useUI((s) => s.quality);
+  const select = useUI((s) => s.select);
+  const selectedId = useUI((s) => (s.selection?.type === 'robot' ? s.selection.id : null));
+  const isSelected = selectedId === id;
+  const lowDetail = quality === 'low';
+
+  const kit = useBlenderKitClone(
+    'models/robots/four_way_shuttle.glb',
+    ['Shuttle_Status_LED'],
+    !lowDetail,
+  );
+  const rig = useMemo(() => {
+    if (!kit) return null;
+    return {
+      deck: kit.getObjectByName('Shuttle_Lift_Deck') ?? null,
+      led: (kit.getObjectByName('Shuttle_Status_LED') as THREE.Mesh | undefined) ?? null,
+    };
+  }, [kit]);
+
+  useFrame(() => {
+    const r = getRobot(id);
+    const g = group.current;
+    if (!r || !g) return;
+    g.position.set(r.pos.x, r.shuttleY, r.pos.z);
+    g.rotation.y = r.heading;
+
+    if (palletLoad.current) {
+      palletLoad.current.position.y = r.liftY + 0.06;
+      palletLoad.current.visible = r.carriedTotes > 0;
+    }
+    if (!rig) return;
+    if (rig.deck) rig.deck.position.y = r.liftY;
+    if (rig.led && (rig.led.material as THREE.MeshStandardMaterial).color) {
+      const mat = rig.led.material as THREE.MeshStandardMaterial;
+      const col = r.carriedTotes > 0 ? '#06b6d4' : MODE_COLOR[r.mode];
+      mat.color.set(col);
+      mat.emissive.set(col);
+    }
+  });
+
+  return (
+    <group ref={group}>
+      <mesh
+        position={[0, 0.5, 0]}
+        userData={{ robotHitbox: true }}
+        onClick={(e) => {
+          e.stopPropagation();
+          select({ type: 'robot', id });
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        <boxGeometry args={[1.6, 1.2, 1.8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
+      {isSelected && (
+        <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.85, 1.05, 24]} />
+          <meshBasicMaterial color="#06b6d4" side={THREE.DoubleSide} />
+        </mesh>
+      )}
+
+      {kit && <primitive object={kit} />}
+
+      <group ref={palletLoad} position={[0, 0.22, 0]}>
+        {!lowDetail ? (
+          <SimReadyProp
+            file="models/simready/pallet_wrapped.glb"
+            targetHeight={0.68}
+            lowDetail={lowDetail}
+          />
+        ) : (
+          <mesh position={[0, 0.35, 0]}>
+            <boxGeometry args={[1.05, 0.65, 0.95]} />
+            <meshStandardMaterial color="#1d5bbf" roughness={0.65} />
+          </mesh>
+        )}
       </group>
     </group>
   );
@@ -246,8 +394,10 @@ export function Amrs() {
           <AcrUnit key={r.id} id={r.id} />
         ) : r.kind === 'amr' ? (
           <AmrUnit key={r.id} id={r.id} />
-        ) : (
+        ) : r.kind === 'forklift' ? (
           <ForkliftUnit key={r.id} id={r.id} />
+        ) : (
+          <ShuttleUnit key={r.id} id={r.id} />
         ),
       )}
     </group>
