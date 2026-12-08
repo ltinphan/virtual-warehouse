@@ -6,8 +6,12 @@
  *  - Phase B (?quality=low): verifies 8-level high-bay rack panels, 3-tier
  *    12-robot fleet, camera position preservation across quality switches,
  *    Follow Camera, 2D ESS Minimap, Peak Wave, EN/VI localization, and 6-stop Video Guide.
+ *  - Phase C (headless, no browser): runs scripts/collision-check.mjs (900 s
+ *    sim) as check 26 — 0 hard collisions, bounded divert contacts, fork/tray/
+ *    pod clearances — so a future Blender re-sync that reverts the AMR loop
+ *    fix fails this suite instead of shipping silently.
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -363,6 +367,34 @@ try {
   await page.waitForTimeout(250);
 
   check('zero page/console errors', errors.length === 0, errors.join(' | '));
+
+  // --- Phase C: headless sim collision guard (scripts/collision-check.mjs) ---
+  // Steps the real sim 900 s and checks every robot footprint against the
+  // structure. Wired in so a future Blender re-sync that reverts the AMR
+  // loop fix (or any path/structure drift) fails this suite instead of
+  // shipping silently. Runs in a few seconds; the guard's own exit code
+  // decides, and the parsed numbers are reported in the check detail.
+  const cc = await new Promise((resolve) => {
+    execFile('node', [join(__dirname, 'collision-check.mjs')], { cwd: appDir, timeout: 300000 }, (err, stdout, stderr) => {
+      resolve({ code: err ? err.code : 0, out: `${stdout}\n${stderr}` });
+    });
+  });
+  const ccHard = /hard collisions \(distinct robot\/part\/obstacle\): (\d+)/.exec(cc.out);
+  const ccDivert = /known AMR divert contacts \(whitelisted, see header comment\): (\d+)/.exec(cc.out);
+  const ccFork = /fork plate clearance at pick \(worst\): (-?[\d.]+) m/.exec(cc.out);
+  const ccDrop = /carried-tote drop at tray swap \(worst at arrival\): (-?[\d.]+) m/.exec(cc.out);
+  const ccPod = /pod-vs-beam clearance \(worst\): (-?[\d.]+) m/.exec(cc.out);
+  const ccOk =
+    cc.code === 0 &&
+    !!ccHard && Number(ccHard[1]) === 0 &&
+    !!ccDivert && !!ccFork && !!ccDrop && !!ccPod;
+  check(
+    'collision-check: 0 hard collisions, bounded divert contacts, fork/tray/pod clearances hold (900 s sim)',
+    ccOk,
+    ccOk
+      ? `hard=${ccHard[1]} divert=${ccDivert[1]} fork=+${ccFork[1]}m drop=${ccDrop[1]}m pod=+${ccPod[1]}m`
+      : `exit=${cc.code} — ${cc.out.trim().split('\n').slice(0, 4).join(' | ')}`,
+  );
 
   const failed = checks.filter((c) => !c.ok);
   console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

@@ -218,20 +218,20 @@
     {
       "id": "loop-a",
       "name": "Block A Under-Rack \u2194 U-Pick Loop",
-      "x0": -33.5,
-      "z0": -18.0,
+      "x0": -33.0,
+      "z0": -24.0,
       "x1": -10.0,
       "z1": 13.0,
-      "corner": 2.6
+      "corner": 1.6
     },
     {
       "id": "loop-b",
       "name": "Block B Under-Rack \u2194 Outbound Loop",
-      "x0": -2.0,
-      "z0": -18.0,
+      "x0": -1.0,
+      "z0": -24.0,
       "x1": 21.5,
       "z1": 13.0,
-      "corner": 2.6
+      "corner": 1.6
     }
   ],
   "conveyors": [

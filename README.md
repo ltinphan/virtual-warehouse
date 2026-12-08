@@ -40,7 +40,7 @@ npm install
 npm run dev                 # Start interactive Vite dev server
 npm run build               # TypeScript check (tsc --noEmit) + production Vite build
 npm run preview             # Serve production build on :4173
-npm run verify:v2           # Run 25-check Playwright end-to-end verification suite
+npm run verify:v2           # Run 26-check Playwright end-to-end verification suite (incl. headless collision-check)
 npm run verify:v11          # Run 18-check Playwright click/tour/deep-link regression suite
 npm run measure             # Headless performance & triangle/draw-call benchmark (see docs/measurements.md)
 ```
