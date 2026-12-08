@@ -183,9 +183,13 @@ function AmrUnit({ id }: { id: string }) {
       {kit && <primitive object={kit} />}
 
       {/* Compact mobile tote rack carried by AMR-03 / AMR-04 on Med/High.
-          Height 0.52 m: pod top (mount 0.27 + 0.04 + 0.52 = 0.83 m) clears the
-          0.90 m beam bottom (0.8575 m) when the AMR passes under a rack row;
-          0.58 m clipped it by ~0.03 m. */}
+          Height 0.52 m: pod top while carrying (liftY 0.27 + mount offset
+          0.04 + 0.52 = 0.83 m) clears the 0.90 m beam bottom (0.8575 m) when
+          the AMR passes under a rack row; 0.58 m clipped it by ~0.03 m.
+          The mount y is driven every frame by r.liftY (engine tickAmr:
+          0.27 carrying, 0.23 empty); the 0.26 below is only the
+          pre-first-tick initial, matching the spawn liftY — it never sets
+          the pod top while the pod is visible. */}
       <group ref={podMount} position={[0, 0.26, 0]}>
         <SimReadyProp
           file="models/simready/mobile_tote_pod.glb"

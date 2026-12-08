@@ -37,6 +37,16 @@ export const FOOTPRINTS = {
   shuttle: { halfW: 0.458, halfL: 0.624, y0: 0, y1: 0.182 }, // four_way_shuttle.glb 0.916 x 1.248
 };
 
+// Broadphase cutoff (m, per world axis, obstacle centre to footprint centre).
+// Must cover the largest obstacle half-extent plus the robot reach: the
+// longest conveyor segment is 18 m (CV-L, hz 9 m); WS3 is hx 6.5 m; the ACR
+// fork footprint reaches ~1.2 m from its centre. A 3 m cutoff silently
+// dropped real contacts (review 6215198224: AMR-03 x CV-L-seg2 and AMR-02
+// x CV-L-seg0 sit 10 m+ from their segment centres). 12 m covers every
+// obstacle in this layout with margin; the check still runs in ~8 s.
+// (Verified 2026-12-08: a 50 m cutoff gives byte-identical output.)
+export const BROADPHASE_CUTOFF_M = 12;
+
 // ---- Structural obstacles (2D AABBs + y range), from src/scene/*.tsx ----
 export function buildObstacles(layout = LAYOUT) {
   const obs = [];
@@ -207,6 +217,9 @@ function parseArgs(argv) {
 
 // Re-implementation of engine.ts roundedRectCurve (kept identical on purpose)
 // so candidate loop geometry can be swept without editing the repo.
+// NOTE: this is an approximation — if the engine changes how it builds the
+// curve, the sweep drifts silently. collision-check.mjs (which steps the real
+// sim) is the authority; the sweep is only a fast way to compare candidates.
 export function loopCurvePoints(loop, y = 0) {
   const { x0, z0, x1, z1, corner: r } = loop;
   const pts = [];
@@ -231,7 +244,7 @@ async function main() {
   const sim = await loadEngine();
   if (args.loops) {
     console.log('NOTE: --loops overrides are not applied to the live sim run.');
-    console.log('Use node /tmp/loop-sweep.mjs to test candidate loop geometry.');
+    console.log('Use node scripts/loop-sweep.mjs (from the repo root) to test candidate loop geometry.');
     process.exit(2);
   }
 
@@ -244,6 +257,11 @@ async function main() {
   // first returns the AMR along its loop to the SE corner — a follow-up, not
   // a 2-line fix (see the task report 2026-12-07). Everything else, including
   // all ACR divert contacts and all charger contacts, must be zero.
+  // The whitelist itself is bounded (see the assertion at the end of main):
+  // more than 12 contacts or any contact deeper than 0.07 m fails the check,
+  // so the divert may not silently get worse. Bounds calibrated on the 900 s
+  // run after the broadphase fix (12 contacts, max depth 0.062 m); shorter
+  // runs can only see fewer contacts, so the bounds hold for them too.
   const knownDivert = [];
   const seen = new Set();
   const seenKnown = new Set();
@@ -251,6 +269,8 @@ async function main() {
   let worstForkPlateAt = null;
   let worstTrayDrop = 0;
   let worstTrayDropAt = null;
+  let worstPodTop = -Infinity;
+  let worstPodTopAt = null;
   const now0 = performance.now();
 
   // ACR stow alignment: carried tote bottom vs buffer tray bottom at swap.
@@ -303,6 +323,16 @@ async function main() {
       } else {
         footprints.push({ cx: r.pos.x, cz: r.pos.z, heading: r.heading, halfW: fp.halfW, halfL: fp.halfL, y0: fp.y0 + r.pos.y, y1: fp.y1 + r.pos.y, part: 'body' });
       }
+      if (r.kind === 'amr' && (r.id === 'AMR-03' || r.id === 'AMR-04') && r.carriedTotes > 0) {
+        // Mobile tote pod (Amrs.tsx, Med/High only): mount y = liftY (0.27
+        // while carrying, engine tickAmr) + 0.04 prop offset, pod 0.52 m
+        // tall -> top 0.83 m. Horizontal extent is the AMR body footprint:
+        // the pod mounts on the K50 deck (0.737 x 0.925 m), inside the
+        // 0.742 x 1.015 m body. No modelled obstacle sits in the 0.565..0.83
+        // band, so this part alone cannot catch a pod-beam clash — the
+        // numeric pod-vs-beam clearance assertion below is the real guard.
+        footprints.push({ cx: r.pos.x, cz: r.pos.z, heading: r.heading, halfW: fp.halfW, halfL: fp.halfL, y0: r.pos.y + 0.31, y1: r.pos.y + 0.83, part: 'pod' });
+      }
       if (r.kind === 'acr' && Math.abs(r.forkExtend) > 0.01) {
         // Fork OBB: tines are 1.12 m long at rest and extend to
         // 0.56 + forkExtend (stage1 48% + stage2 52%); they sit at local
@@ -326,7 +356,7 @@ async function main() {
       for (const f of footprints) {
         for (const o of obstacles) {
           if (!yOverlaps(f.y0, f.y1, o.y0, o.y1)) continue;
-          if (Math.abs(o.cx - f.cx) > 3 || Math.abs(o.cz - f.cz) > 3) continue;
+          if (Math.abs(o.cx - f.cx) > BROADPHASE_CUTOFF_M || Math.abs(o.cz - f.cz) > BROADPHASE_CUTOFF_M) continue;
           const depth = obbAabbDepth(f.cx, f.cz, f.heading, f.halfW, f.halfL, o);
           if (depth > 0) {
             const key = `${r.id}|${f.part}|${o.id}`;
@@ -370,6 +400,19 @@ async function main() {
           }
         }
       }
+      // Mobile tote pod vs bottom-shelf beam (live measurement): pod top =
+      // pos.y + liftY + 0.04 + 0.52 while carrying; the beam bottom is
+      // LEVELS[0] (0.90 m) minus half the 0.085 m beam height (Racks.tsx)
+      // = 0.8575 m. Tracked only while a pod is actually carried (the pod
+      // is invisible otherwise); liftY is 0.27 while carrying, so the
+      // worst pod top should be 0.83 m, clearing the beam by 0.0275 m.
+      if (r.kind === 'amr' && (r.id === 'AMR-03' || r.id === 'AMR-04') && r.carriedTotes > 0) {
+        const podTop = r.pos.y + r.liftY + 0.04 + 0.52;
+        if (podTop > worstPodTop) {
+          worstPodTop = podTop;
+          worstPodTopAt = { t: +t.toFixed(2), robot: r.id, liftY: +r.liftY.toFixed(3), podTop: +podTop.toFixed(3) };
+        }
+      }
       // ACR fork vertical alignment at pick: plate top vs rack tote bottom.
       if (r.kind === 'acr' && (r.acrPhase === 'extending' || r.acrPhase === 'retracting')) {
         const plateTop = r.liftY + 0.1475; // measured ctu_acr.glb: plate top = carriage + 0.1475
@@ -398,7 +441,16 @@ async function main() {
   console.log(`  (negative = plate stabs through the rack tote; want >= +0.01 m)`);
   console.log(`ACR carried-tote drop at tray swap (worst at arrival): ${worstTrayDrop.toFixed(3)} m ${JSON.stringify(worstTrayDropAt)}`);
   console.log(`  (want 0.000 m: carried tote bottom must land exactly on the tray tote bottom)`);
-  process.exit(collisions.length > 0 || worstForkPlate < 0.01 || Math.abs(worstTrayDrop) > 0.005 ? 1 : 0);
+  // Pod-vs-beam clearance: level-0 beam bottom (LEVELS[0] 0.90 m minus half
+  // the 0.085 m beam height, Racks.tsx) minus the worst live pod top.
+  const beamBottom = LAYOUT.levels[0] - 0.0425;
+  const podClearance = worstPodTopAt ? beamBottom - worstPodTop : Infinity;
+  console.log(`pod-vs-beam clearance (worst): ${worstPodTopAt ? podClearance.toFixed(3) : 'n/a (pod never carried in this run)'} m ${JSON.stringify(worstPodTopAt)}`);
+  console.log(`  (want >= +0.01 m: pod top 0.83 m must stay below the level-0 beam bottom ${beamBottom.toFixed(4)} m)`);
+  const maxKnownDepth = knownDivert.reduce((m, c) => Math.max(m, c.depth), 0);
+  const divertOk = knownDivert.length <= 12 && maxKnownDepth <= 0.07;
+  console.log(`known divert whitelist bounds: <= 12 contacts, max depth <= 0.07 m (measured: ${knownDivert.length}, max ${maxKnownDepth.toFixed(3)} m)`);
+  process.exit(collisions.length > 0 || worstForkPlate < 0.01 || Math.abs(worstTrayDrop) > 0.005 || !divertOk || podClearance < 0.01 ? 1 : 0);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

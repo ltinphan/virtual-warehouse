@@ -1,11 +1,11 @@
 // Throwaway sweep: test candidate AMR loop geometry against the rack uprights
 // (and ACR aisle clearance) using the engine's exact curve math. Run with:
-//   node /tmp/loop-sweep.mjs
+//   node scripts/loop-sweep.mjs   (from the repo root)
 // Candidates are listed in CANDIDATES below; the script reports, per candidate
 // and per AMR footprint (latent 0.742 m / kit 0.800 m wide), the worst
 // penetration and the minimum clearance, so a fix can be chosen by measurement.
 import * as THREE from 'three';
-import { buildObstacles, obbAabbDepth, yOverlaps, loopCurvePoints } from './collision-check.mjs';
+import { BROADPHASE_CUTOFF_M, buildObstacles, obbAabbDepth, yOverlaps, loopCurvePoints } from './collision-check.mjs';
 
 const LAYOUT = JSON.parse(
   (await import('node:fs')).readFileSync('./src/sim/generated-layout.json', 'utf8'),
@@ -32,7 +32,7 @@ function sweepLoop(name, loop) {
       const heading = Math.atan2(tan.x, tan.z);
       for (const o of obstacles) {
         if (!yOverlaps(0, 0.565, o.y0, o.y1)) continue;
-        if (Math.abs(o.cx - p.x) > 3 || Math.abs(o.cz - p.z) > 3) continue;
+        if (Math.abs(o.cx - p.x) > BROADPHASE_CUTOFF_M || Math.abs(o.cz - p.z) > BROADPHASE_CUTOFF_M) continue;
         const depth = obbAabbDepth(p.x, p.z, heading, halfW, halfL, o);
         if (depth > 0 && depth > worst.depth) {
           worst = { depth, u: +u.toFixed(4), x: +p.x.toFixed(2), z: +p.z.toFixed(2), obstacle: o.id, kind: o.kind };
@@ -51,7 +51,7 @@ function sweepLoop(name, loop) {
       const sin = Math.sin(heading);
       for (const o of obstacles) {
         if (o.kind !== 'rack-upright') continue;
-        if (Math.abs(o.cx - p.x) > 3 || Math.abs(o.cz - p.z) > 3) continue;
+        if (Math.abs(o.cx - p.x) > BROADPHASE_CUTOFF_M || Math.abs(o.cz - p.z) > BROADPHASE_CUTOFF_M) continue;
         // Separation exists iff any axis gives a positive gap; the largest
         // such gap is a conservative lower bound on the true clearance.
         const axes = [[cos, -sin], [sin, cos], [1, 0], [0, 1]];

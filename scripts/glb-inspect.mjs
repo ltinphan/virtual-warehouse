@@ -1,6 +1,7 @@
 // One-off diagnostic: dump the node tree, rest transforms and bounding boxes of
 // the robot .glb files so the sim's rig animation can be checked against the
-// authored geometry. Usage: node /tmp/glb-inspect.mjs [file ...]
+// authored geometry. Usage: node scripts/glb-inspect.mjs [file ...]
+// (from the repo root).
 import * as fs from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

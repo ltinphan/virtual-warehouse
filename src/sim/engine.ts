@@ -177,7 +177,7 @@ const STOW_CARRIAGE_DROP_M = 0.15;
 /**
  * ACR fast-charger parking offset: the charger is a 0.88 x 0.78 m cabinet, 2.35 m
  * tall (public/models/kit/charger_acr.glb). Parking the ACR centre on the cabinet
- * centre swallowed the mast inside the ACR chassis; the ACR now stops 1.6 m north
+ * centre swallowed the mast inside the ACR chassis; the ACR now stops 1.6 m south
  * of the mast, flank to the charging shoes (z +0.42 m on the cabinet face).
  */
 const ACR_CHARGER_PARK_OFFSET_M = 1.6;

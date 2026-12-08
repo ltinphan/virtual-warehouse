@@ -25,7 +25,9 @@ Chromium 1255 + SwiftShader (`npm run measure`, `npm run verify:v2`,
 | High | 1280×800 | 676 ms | 1 / 0 / 4 | 976 | ~332.0k | 0 |
 | Low | 800×500 | 647 ms | 2 / 1 / 2 | 620 | ~107.2k | 0 |
 
-## v3 End-to-End Verification (`npm run verify:v2` — 25/25 PASS & `npm run verify:v11` — 18/18 PASS)
+## v3 End-to-End Verification (`npm run verify:v2` — 26/26 PASS & `npm run verify:v11` — 18/18 PASS)
+
+- Headless sim collision guard wired into `verify:v2` as check 26 (`scripts/collision-check.mjs`, 900 s sim): 0 hard collisions, 12 known AMR divert contacts (max depth 0.062 m, bounded by assertion), fork plate clearance +0.032 m, tray drop 0.000 m, pod-vs-beam clearance +0.027 m.
 
 - Zero forbidden vendor branding (`Next Robotics`, `FindW`, `HaiPort`, `HaiPick`, `HAI Robotics`, `SYNCDOT`) across document title, EN & VI DOM, `src/`, `tools/`, `cad/`, `README.md`, `THIRD_PARTY_NOTICES.md`, and `src/sim/generated-layout.json`.
 - All 36 mounted High-tier `.glb` assets (`5` Blender kits + `4` sculpted articulated robots + `3` OpenRobotics Gazebo Fuel + `24` NVIDIA SimReady LOD3) decode with `0` errors.
