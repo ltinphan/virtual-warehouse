@@ -136,7 +136,7 @@ export function buildObstacles(layout = LAYOUT) {
 
   // Chargers (measured .glb bboxes, scripts/glb-inspect.mjs).
   // ACR fast charger: cabinet 0.88 x 0.78, y 0..2.35 (charger_acr.glb). The ACR
-  // parks 1.6 m north of the mast (engine.ts ACR_CHARGER_PARK_OFFSET_M).
+  // parks 1.6 m south of the mast (engine.ts ACR_CHARGER_PARK_OFFSET_M).
   for (const ch of layout.acrChargers ?? []) {
     add(`${ch.id}-cabinet`, 'charger-cabinet', ch.x, ch.z, 0.44, 0.39, 0, 2.35);
   }

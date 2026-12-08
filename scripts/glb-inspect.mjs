@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
-  console.error('usage: node glb-inspect.mjs <file.glb> [...]');
+  console.error('usage: node scripts/glb-inspect.mjs <file.glb> [...]');
   process.exit(2);
 }
 
